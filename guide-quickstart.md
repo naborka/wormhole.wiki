@@ -1,0 +1,130 @@
+# Quickstart
+
+## 1. Write a manifest
+
+`wormhole.toml` in your workspace root is the whole recipe. A minimal one
+that runs Claude Code:
+
+```toml
+version = 1
+
+[image]
+base = "https://dl-cdn.alpinelinux.org/alpine/v3.22/releases/x86_64/alpine-minirootfs-3.22.2-x86_64.tar.gz"
+base_sha256 = "412454ed98025ad9cd910d13f3d448b184e81502baa83180e89f98d0f13674be"
+package_sources = [
+  "http://dl-cdn.alpinelinux.org/alpine/v3.22/main",
+  "http://dl-cdn.alpinelinux.org/alpine/v3.22/community",
+]
+packages = ["bash", "nodejs", "npm", "git", "ca-certificates"]
+build = ["npm install -g @anthropic-ai/claude-code"]
+
+[agent]
+run = "claude"
+
+[access]
+grants = ["~/.claude/.credentials.json"]
+dns = "1.1.1.1"
+
+[env.SHELL]
+fixed = "/bin/bash"
+
+[env.TERM]
+default = "xterm-256color"
+```
+
+See [the manifest reference](guide-manifest) for every key, and
+[what the box can reach](guide-access) before adding grants.
+
+## 2. Build the image (optional)
+
+```sh
+wormhole build
+```
+
+Fetches the base rootfs, verifies its digest before extracting anything,
+installs the packages, runs the build lines. Cached twice: the extracted
+rootfs under its tarball digest, the finished image under a digest of
+`[image]`. Run it again and it prints `image ready` without fetching or
+installing anything. A changed grant never reinstalls; a changed package
+list never refetches the rootfs.
+
+Skipping this step is fine: the next `wormhole box` builds the image it
+needs and says so. Run it by hand when you would rather wait for the fetch
+now than at your next start.
+
+## 3. Run the agent
+
+```sh
+wormhole box
+```
+
+The agent starts as PID 1 of a fresh copy of the image, in your workspace,
+holding your terminal. When it exits, the copy is deleted.
+
+Type it again later and you get the same box back, with its history and
+whatever it installed. A folder holds as many boxes as you make — see
+[boxes](guide-boxes).
+
+```sh
+wormhole box -- sh        # your command instead of the agent
+wormhole box --new        # another box here, its own home
+wormhole box --id <id>    # that exact box, whenever
+wormhole ps               # running boxes
+wormhole ps --all         # every box this host keeps, running or idle
+wormhole usage            # the account's usage windows, with resets
+wormhole attach <id>      # second terminal into a running box (its agent)
+wormhole attach <id> -- sh
+wormhole gc               # what the data home holds, and what can go
+```
+
+`<id>` is always the twelve-character ID that `wormhole ps` prints. One
+name for a box, everywhere.
+
+While you talk to the agent, Claude Code's status bar shows what is left
+of the account's usage windows — the session window, the weekly one, and
+any per-model weekly window that binds sooner:
+
+```
+SESSION: 13%  FABLE: 78%  WEEKLY: 47%
+```
+
+The numbers are the account's, shared by every box, and are refreshed
+from the host about once a minute; the box holds no credential and makes
+no call for them. A reading that stops refreshing shows its age —
+`(12m ago)` — rather than posing as current. A status line you configured
+yourself in the home's `.claude/settings.json` is left alone.
+
+## 4. Or drive it from the panel
+
+```sh
+wormhole
+```
+
+A live list of every box, running and idle, most recently used first.
+`Enter` does the one thing that row allows — join a running box's agent,
+or start an idle one again in its own workspace. `d` stops a running box.
+`n` makes another box here: it lists every launchable source (the
+workspace's manifest and each installed [role](guide-roles)) and shows a full
+preview of what the box will see before anything starts. `q` quits.
+
+## 5. Reclaiming disk
+
+```sh
+wormhole gc              # report only
+wormhole gc --delete     # remove what is proven dead
+```
+
+Wormhole deletes only what it can **prove** is dead: a box directory whose
+process is gone, a kept home whose workspace no longer exists. Images and
+bases are reported with their size and never removed, because nothing
+records which manifest or role built an image, so nothing can prove one is
+unreferenced. Guessing wrong there costs a gigabyte-scale rebuild.
+
+## Where to next
+
+- [The manifest](guide-manifest) — every key, including the boundary ones
+- [Boxes](guide-boxes) — several in one folder, resumable by id
+- [Roles](guide-roles) — one recipe, any workspace
+- [Groups](guide-groups) — several boxes that wake each other
+- [The broker](guide-broker) — the credential off the box for good
+- [What the box can reach](guide-access) — the security model

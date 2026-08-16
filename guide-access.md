@@ -1,0 +1,134 @@
+# What the box can reach
+
+The rule is default deny. The agent inside a box gets exactly what the
+manifest names, and the panel's preview screen shows all of it before a
+box starts. This page is what each line of that preview actually means —
+including the one thing a mount plan cannot show.
+
+## The boundary
+
+A box is user, mount, UTS and PID namespaces — and, when the manifest asks
+for one, a network namespace too. Inside:
+
+- **Root filesystem** — a writable, throwaway copy of the image. Deleted
+  on exit; nothing the agent does survives into the next box or back into
+  the image. With `[runtime] rootfs = "readonly"` the image is bound
+  instead of copied and cannot be written at all, which is stricter, not
+  looser.
+- **Workspace** — read-write, at its real host path. This is the point of
+  the tool: the agent works on your code. Files it writes belong to you,
+  because the box's uid is yours.
+- **Grants** — each named host path, bound at its host path. A grant must
+  be the real path: symlinks are refused (a symlink could quietly retarget
+  what you granted), `..` is refused, overlap with the workspace is
+  refused.
+- **Home** — a kept directory per box under
+  `~/.local/share/wormhole/homes/`, mounted as the box's `$HOME`. Logins
+  and history survive between boxes. Wormhole also writes into it: the
+  agent's instructions and, once a minute, `.claude/wormhole-limits` —
+  the account's usage windows, rendered on the host so the box needs no
+  credential and no extra network reach to show them.
+- **Environment** — only declared variables. An undeclared host variable
+  never reaches the box.
+- **DNS** — the one named resolver, or none.
+
+Four things hold that are not mounts, and none of them can be turned off:
+
+- **No capability, and none regainable.** The box starts with an empty
+  capability bounding set and `no_new_privs`. Nothing in it can regain a
+  capability or raise privilege through any `execve` — a setuid binary in
+  the image is just a file.
+- **The box checks its own mounts.** After pivoting, PID 1 reads its own
+  `/proc/self/mountinfo` and refuses to start if any read-write mount is
+  not in the plan. The plan being exhaustively tested was never proof that
+  the box ran behind it; this is.
+- **The box checks its own capabilities.** After dropping them it reads its
+  own `/proc/self/status` and refuses if any is left.
+- **One process per box.** An `flock` the kernel holds for the process's
+  whole life, so the same box can never be started twice into one home. A
+  box killed at any point leaves nothing stale behind and nothing a second
+  start can mistake for free. A workspace may hold as many *different*
+  boxes as you make — see [boxes](guide-boxes).
+
+## What it can dial
+
+By default the box shares the host's network namespace: it can open
+connections wherever the host can. The resolver line and default-deny
+grants bound what it can *find* and *read*, not what it can *dial*.
+
+Two manifest keys change that, and they belong together:
+
+```toml
+[access]
+network = "none"     # a namespace of its own, holding only loopback
+broker  = true       # the API through the host, no credential in the box
+```
+
+`network = "none"` means there is **no route** to take, rather than a
+filter in front of one. On its own it also stops the agent reaching the
+model, so `broker = true` is the other half — see
+[the broker](guide-broker). Every launch prints which of these it got:
+
+```
+boundary: namespaces (host kernel SHARED) · egress: model api via the broker · workspace: rw · grants: 0
+```
+
+That line is not decoration. A staged boundary that does not say which
+stage it is in is a lie, so it is the last thing printed before the agent
+takes the terminal — and it names every way out the box actually has.
+
+## What it can use of the machine
+
+`[limits]` caps cpu, memory and process count through cgroup v2. Absent
+means the kernel's default, which is no limit. A limit that cannot be
+applied stops the box rather than being skipped, because a manifest that
+asked for a ceiling and silently got none is the failure the limit exists
+to prevent.
+
+## What it changed
+
+The workspace is the box's whole remaining local blast radius.
+`[runtime] snapshot = true` takes a reflink copy before the box starts and
+prints what changed on the way out — the difference between trusting a
+report and having one.
+
+## TLS trust and `host_ca`
+
+The image's CA store decides which TLS the box believes. On networks that
+intercept TLS with their own CA (corporate proxies), the box's fresh store
+refuses the interception certificate — correctly — and tools like `cargo`
+cannot reach their registries.
+
+`[access] host_ca = true` mounts the host's CA bundle read-only over the
+box's store. Wormhole finds the bundle wherever the distro keeps it,
+resolves symlinks to the real file, and prints what it trusted. The box
+then trusts exactly what the host trusts — no more. The trade is the same
+one the host already made: the middlebox can read and, in principle,
+alter the box's TLS traffic to intercepted hosts.
+
+## What a credential grant really carries
+
+A grant is a file, but what the file *unlocks* travels with it. The
+canonical example: granting `~/.claude/.credentials.json` gives the boxed
+Claude Code your claude.ai login — and everything attached to that
+account.
+
+That includes hosted MCP connectors (Atlassian JIRA and Confluence,
+Slack, Gmail, Google Drive, ...). Ask the boxed agent whether it can reach
+JIRA and it truthfully answers yes. No JIRA traffic crosses the box
+boundary: the agent asks Anthropic's servers, and the connector runs
+server-side against the account's authorization. Neither the mount plan
+nor [the broker](guide-broker) can see or stop it, because from the box it is
+just the same API endpoint the agent already needs for inference. The
+broker moving the credential to the host does not narrow this: it is the
+account's reach, not the box's.
+
+So read a credentials grant as: **the box may act as this account** —
+with every capability the account has, wherever that capability actually
+executes. The preview shows the file; the account's connector list lives
+outside wormhole's sight. If a box must not reach JIRA, the account you
+hand it must not have JIRA attached: use a separate agent account for
+boxed work, or detach connectors from the one you grant.
+
+The same reading applies to any credential: `~/.ssh` is not a directory,
+it is every host those keys open.

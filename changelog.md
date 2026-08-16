@@ -1,0 +1,413 @@
+What changed, in plain words, rendered unchanged from
+[`CHANGELOG.md`](https://github.com/naborka/wormhole/blob/dev/CHANGELOG.md)
+at the repository root.
+
+---
+
+# What changed
+
+Written for a person, not a machine. Newest first. `STATUS.md` is the
+precise tracker; this is the plain-words version of the same story.
+
+Wormhole runs a coding agent inside a box. The box only sees what you
+explicitly hand it. Everything below is about making that sentence more
+true, and about letting several boxes work together.
+
+## Unreleased
+
+### The box is told the truth about your terminal
+
+`TERM` is only a name. Every full-screen program looks it up to find out
+what the terminal can do, and the box carries only the descriptions its
+image ships — which is why the box used to be told it was in an
+`xterm-256color` whatever you were really running. Close, but not true, and
+programs that ask about the difference got the wrong answer.
+
+Wormhole now copies your terminal's own description out of your machine's
+terminfo database into the box home on every start, so your real `TERM`
+reaches the box and resolves inside it. Declare `TERM` with `default` now,
+not `fixed`; the `default` is what the box is told when there was no
+description to copy.
+
+`wormhole attach` does the same. It had the opposite half of the bug:
+attaching handed the box the attaching terminal's name with no description
+behind it at all, so a second terminal into a box was the worst case of
+both.
+
+### The Rust boxes get a Rust that can build current code
+
+`roles/alphaca` and `roles/crew` took their compiler from Alpine's package
+list, and Alpine pins one compiler per release: 3.22 is 1.87 and always
+will be. A box built from those roles could not compile a project asking
+for anything newer — including wormhole itself.
+
+Both now install rustup instead, pinned by digest like every other download
+in those recipes, with `rustfmt`, `clippy` and `rust-analyzer` from the same
+toolchain. Bumping the compiler is one line in the recipe.
+
+Your crate cache still lives in the kept home, so it survives between boxes.
+Nothing changes in how you use the box: `cargo`, `rustc` and the rest are on
+`PATH` exactly as before.
+
+Rebuild to get it: `wormhole build --role alphaca`, or just start a box —
+the recipe changed, so the next start builds the new image.
+
+### You no longer have to build before you start
+
+`wormhole box` used to stop on a fresh project and tell you to run
+`wormhole build` first. It now builds the image itself and says so:
+
+```
+no image for this manifest yet; building it
+fetching https://…/rootfs.tar.gz
+```
+
+`wormhole group` does the same for every role its members need, after its
+refusals and before the first box — so a group that cannot run does not
+make you wait for a fetch to find that out.
+
+`wormhole build` has not gone anywhere. It is now the way to pay that cost
+when it suits you rather than at your next start.
+
+Start two boxes at once on an image nothing has built and the second waits
+for the first, then uses what it built. Before, both would have assembled
+the same half-finished directory.
+
+### A group can keep working when nobody is talking to it
+
+A group used to move only when you sent it something. Now a roster can say
+`tick_secs = 1800`, and when nothing is in any inbox and nothing on the
+board is assigned, the supervisor wakes the lead and asks what is next.
+
+The lead has three answers and all three are allowed: assign the next
+thing, ask you about something, or say there is nothing left to do. The
+last one writes a file, and while that file is there the group stays
+asleep — so a group with nothing to do stops instead of inventing work.
+Sending it something (`wormhole task`, or answering a question) is what
+wakes it again.
+
+Leave `tick_secs` out and nothing changes: the group answers you and
+nobody else.
+
+### A group can ask you a question, and wait as long as it takes
+
+Any member that hits a decision a person should make writes it down and
+stops. `wormhole hall` shows it above everything else, with the command
+that answers it:
+
+```
+waiting on you:
+  q3  from arch
+    Add billing to the concept, or keep this release read-only?
+    answer: wormhole answer crew q3 "…"
+```
+
+```sh
+wormhole answer crew q3 "Keep it read-only. Billing is next quarter."
+```
+
+Waiting costs nothing — no process is parked and no tokens are spent,
+because a member does not exist between turns. Your answer is what brings
+it back, with its own question repeated inside it, since nothing on the
+other side remembers asking.
+
+While a question is open the group holds: it will not wake itself past a
+decision it just said was yours, and it stops chasing the member that
+asked.
+
+### One member can be trusted with something the others are not
+
+A roster entry can now name grants of its own:
+
+```toml
+[[members]]
+name = "ship"
+grants = ["~/.config/gh"]
+```
+
+That member sees that path and no other member does. It is what lets four
+agents share one role and one built image while only one of them can merge
+a pull request or run a release — so the members that read a repository
+full of somebody else's text are not the members that can ship it.
+
+### A group can be one box, and one is where to start
+
+The measured evidence says extra agents make a coding task *worse*, so a
+group of one is now a first-class shape rather than a degenerate case. It
+gets everything: it wakes itself when idle, it can ask you and wait, and
+it is told it is alone — before, it was told to split the work between
+colleagues it did not have, and to read a roster listing only itself.
+
+Add a second box for what it *is* — a credential the first one does not
+hold, a context that has not read the code — not for what you hope it
+will do better. [The crew](guide-crew) opens with the numbers.
+
+### The crew: a worked example that takes a concept to merged code
+
+`roles/crew/` and `groups/crew/` are four boxes — plan, build, review,
+ship — with a setup wizard and a mission file you can edit. Read
+[the crew](guide-crew); it is meant to be copied and changed.
+
+### Work is no longer lost when an agent cannot start
+
+A member's turn that failed used to look exactly like one that worked. The
+message was filed as done, the work vanished with it, and the group went
+quiet with nothing saying why. A closed usage window or an expired login
+was enough.
+
+Now a failed turn keeps its message and tries again, waiting longer each
+time. After three failures the member leaves a note where you will find
+it. Nothing is thrown away, and a group that is stuck says so.
+
+A member of a group that reaches the API through the broker also works
+now; before, it was pointed at a door nothing had opened.
+
+### Give each box a clone, not a worktree
+
+The guides used to suggest `git worktree` for a second box on the same
+project. That does not work, and now they say so: a worktree keeps its
+real git directory inside the main checkout, which the box cannot see, so
+git inside answers `fatal: not a git repository`. Use `git clone`.
+
+### A folder can hold as many boxes as you want
+
+Until now one folder meant one box. A second `wormhole box` in a tree that
+already had one was refused, so two agents on the same code meant two
+checkouts whether you wanted them or not.
+
+That limit is gone. A box is now a kept thing with a name — its own home,
+its own history, its own logins, its own installed tools — and you can
+have as many as you like, in the same folder or anywhere else.
+
+```sh
+wormhole box                 # first time here: makes a box
+wormhole box                 # later: back to that same box
+wormhole box --new           # another box, beside the first
+wormhole ps --all            # every box you have, running or not
+wormhole box --id a3f9c1e40b2d   # that exact box, whenever
+```
+
+A plain `wormhole box` goes back to the box you used last here, so typing
+it twice does not quietly leave you with two. Making another is something
+you ask for.
+
+The panel (`wormhole` on its own) now lists every box, not only the
+running ones. Enter does the one thing that row allows: join a box that is
+running, start one that is not — in its own folder, wherever that is.
+
+What is still refused is starting the *same* box twice, because two of
+them would be writing one history and one set of settings at once.
+
+Boxes in one folder do edit the same files, with nobody coordinating
+them. That is the point, and it is worth knowing where it bites: whoever
+saves last wins, and one agent running `git commit -a` will sweep up the
+other's half-finished work. If you want the parallelism without that, give
+each box its own `git worktree`.
+
+Nothing to do on upgrade. Homes kept by an older wormhole are picked up as
+their folder's first box, with everything in them.
+
+### The recipe file is shorter and says what it means
+
+`wormhole.toml` used to be a flat list of twenty-odd keys with no order to
+them, so nothing on the page told you which ones cost you a rebuild. Now
+each key sits in a table named after what it decides:
+
+```toml
+version = 1
+name = "Alphaca"
+
+[image]     # what gets built — change a line here and it rebuilds
+[agent]     # who runs, and what it reads before starting
+[access]    # what the box can reach
+[runtime]   # how the box is made, and what it leaves behind
+[limits]    # what it may use of the machine
+[env.NAME]  # one table per environment variable
+```
+
+That grouping is the answer to the question people kept asking: editing
+`[image]` rebuilds, editing anything else does not.
+
+Several keys were renamed to say what they are. `rootfs` and `sha256`
+became `[image] base` and `base_sha256`, so it is clear which file the
+digest belongs to. `repositories` became `package_sources` — they were
+never git repositories. `setup` became `build`, because that is when it
+runs. `trust_host_ca` became `[access] host_ca`. In an environment
+variable, `value` became `fixed`, which is what it actually does: ignore
+the host.
+
+`version` is now the number `1` instead of `"v1alpha1"`. It earns its
+place on exactly one case — a file written for an older wormhole now says
+so plainly:
+
+```
+wormhole: this wormhole reads manifest version 1, not "v1alpha1"
+```
+
+Existing manifests need rewriting; there is no automatic migration. Both
+shipped roles and the example in the [manifest
+reference](guide-manifest) are already in the new shape.
+
+### The credential can now stay on your machine
+
+Until now, giving a boxed agent access to Claude meant handing it your
+login file. The agent held your credential, and it opened its own
+connection to the internet.
+
+Both of those are gone if you want them gone. A new command,
+`wormhole broker`, runs on your machine and keeps the credential. The box
+gets a private pipe to it instead — no login file, no address to dial. Ask
+for it with two lines in the recipe:
+
+```toml
+[access]
+broker = true
+network = "none"
+```
+
+`network = "none"` means the box has no way off the machine at all. Not
+"blocked" — there is simply no road. `broker = true` is what still lets the
+agent talk to Claude anyway. Together they are the point the whole project
+was built for.
+
+### Several agents can now work as a team
+
+A **group** is several boxes started together, each with its own role, its
+own copy of the code, and its own memory. They share exactly one folder —
+the hall — and they talk by dropping files into each other's inboxes.
+
+The nice part: an idle member costs nothing. Nobody sits in a loop asking
+"anything for me?". A member sleeps until a file lands in its inbox, does
+that one job, and goes back to sleep.
+
+```sh
+wormhole group trio                  # start the team
+wormhole task trio "plan the migration"   # give it work
+wormhole hall trio                   # see who is doing what
+```
+
+`wormhole task` hands work to the team lead by default, or to a named
+member with `--to`. `wormhole hall` is how you find out whether a team is
+busy or quietly stuck.
+
+Every member is now *told* what the shared folder means — its own name, who
+the others are and what each is for, how to send a message, where to leave
+a finished result. Before this, the plumbing worked but nobody had been
+handed the instructions.
+
+One supervisor watches the whole thing. If a job passes its deadline with
+no result, the owner gets a reminder; if it passes twice the deadline, the
+lead is told it is stuck. Each of those is said once, not every thirty
+seconds.
+
+Members can differ by model without differing by setup: a top model for the
+lead, a cheap one for small mechanical jobs. That used to mean building a
+separate multi-gigabyte image per member. Now it is one line.
+
+### You can cap what a box uses
+
+```toml
+[limits]
+cpu = "1.5"
+memory = "512M"
+pids = 256
+```
+
+If a cap cannot be applied, the box does not start. A recipe that asked for
+a ceiling and quietly got none is exactly the failure a ceiling exists to
+prevent.
+
+### You can get a receipt for what the agent touched
+
+`snapshot = true` takes a copy of your project before the box starts and
+prints what actually changed when it exits:
+
+```
+workspace: 3 files changed
+  added   src/broker.rs
+  changed Cargo.toml
+  removed notes.txt
+```
+
+Off by default, on purpose: on some filesystems an honest snapshot means
+physically copying your whole project every single time, and that is not a
+cost to charge you without asking.
+
+### Boxes can start much faster
+
+`root = "readonly"` skips the per-box copy of the image entirely. Start-up
+stops getting slower as the image gets bigger. The trade is real and worth
+knowing: a box in this mode cannot install new software while it runs.
+
+### Disk space you can get back
+
+```sh
+wormhole gc            # show me
+wormhole gc --delete   # take it back
+```
+
+It only removes what it can **prove** is dead — a box that has exited, a
+saved home whose project folder is gone. Images are listed with their size
+and never deleted, because nothing yet records which recipe built which
+image, and guessing wrong costs an hour-long rebuild.
+
+### Java and Kotlin work
+
+A second shipped role, `alphaca-java`, with JDK 21 and 17, Gradle, Maven
+and a language server. Same persona as the Rust one, different toolbox.
+
+### Safety fixes worth naming
+
+- **The start-up banner told the truth again.** Every box prints one line
+  saying what it can reach. A box using the broker was printing "reaches
+  nothing" while it was reaching Claude through the broker. The line is now
+  built from the whole launch instead of three hand-picked pieces of it, so
+  a future way out cannot be added without appearing there.
+- **Two boxes can no longer share one project folder.** The claim is now
+  held by the operating system for the life of the process, so a box killed
+  at any moment leaves nothing stale and nothing another box can misread.
+- **The box checks its own work.** After starting, it reads back its own
+  mounts and refuses to run if anything writable was not in the plan; it
+  reads back its own privileges and refuses if any were left behind. The
+  plan being correct was never proof that the box matched it.
+- **One question to the usage server, not six.** A team of six boxes used
+  to each ask separately how much of your quota was left. Now one asks and
+  the rest read the answer.
+- **A single bad line no longer stops the watchdog.** A malformed line on
+  the team's task board used to disable the supervisor entirely. It now
+  names the bad line and reads the rest.
+- **The box now knows what terminal it is in.** `TERM` was being taken from
+  your machine, so a host running Ghostty or kitty named a terminal nothing
+  inside the box had ever heard of, and every full-screen program in there
+  — `less`, `vim`, `htop` — was left guessing. The box now names its own,
+  and `COLORTERM` and `TERM_PROGRAM`, which need no lookup table, carry the
+  real terminal's identity and its colours in instead. A test keeps every
+  shipped manifest honest about this.
+
+### Handbook
+
+The manifest reference was missing five settings that the code has been
+reading for a while — `network`, `broker`, `root`, `snapshot` and
+`[limits]`. All five are documented now, with what each one trades away.
+
+New page for the broker. The security page now covers what the box can
+*dial*, not only what it can *see*. The groups page no longer opens with a
+warning that contradicts its own ending.
+
+## Earlier
+
+**A box at all.** One recipe file, `wormhole.toml`, builds an image and
+runs a coding agent inside it, with permission prompts off — because the
+box, not the prompt, is what holds the line. The agent sees your project
+folder, the paths you named, and nothing else.
+
+**`wormhole doctor`** checks your machine and says plainly what will and
+will not work.
+
+**Roles** let one recipe be used from any project folder. **The panel**
+(just type `wormhole`) lists running boxes, previews exactly what a new one
+would be able to see, and starts it. **`wormhole ps`** and
+**`wormhole attach`** show what is running and open a second terminal into
+it. **`wormhole usage`** shows what is left of your Claude quota, and the
+same reading appears in the agent's status bar while you talk to it —
+fetched on your machine, so the box needs no credential to display it.

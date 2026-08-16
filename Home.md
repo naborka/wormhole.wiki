@@ -1,1 +1,59 @@
-Welcome to the wormhole wiki!
+# What is wormhole
+
+Wormhole runs a coding agent in a box. The box is built from one file,
+`wormhole.toml`, and the rule is default deny: nothing from your machine
+reaches the agent unless that file names it — not a path, not an
+environment variable, not a resolver.
+
+The agent runs with its permission prompts switched off, because the box,
+not the prompt, is what holds the line. Inside it gets:
+
+- a writable, throwaway copy of the built image — deleted when the box
+  exits, so nothing the agent does survives into the next box
+- the workspace, read-write, at its real host path — files it writes
+  belong to you
+- the granted paths, and nothing else
+- only the environment variables the manifest declares
+- one named DNS resolver, or none
+- a kept `$HOME` per box, so logins and history survive between
+  boxes while the root stays throwaway
+
+It is built on user, mount, UTS and PID namespaces — no daemon, no root,
+no Docker. One Rust binary.
+
+```sh
+wormhole build   # optional: fetch rootfs, verify sha256, install — once
+wormhole box     # every time: the agent, in a fresh copy of that image
+                 # (and it builds the image first if nothing has)
+wormhole         # the panel: running boxes, and `n` to start a new one
+```
+
+Two keys tighten the boundary further: `network = "none"` gives the box a
+namespace with no route out of the machine at all, and `broker = true`
+keeps your credential on the host and hands the box a socket instead. The
+banner printed at every start names which of those it actually got.
+
+The rest of the commands:
+
+| | |
+|---|---|
+| `wormhole doctor` | nine host probes and a plain verdict — run this first |
+| `wormhole ps [--all]` / `attach` | what is running or kept, and a second terminal into it |
+| `wormhole usage` | what is left of the account's usage windows |
+| `wormhole group` / `task` / `hall` | several boxes that wake each other |
+| `wormhole broker` | the host-side proxy that holds the credential |
+| `wormhole gc` | what the data home holds, and what of it can go |
+
+Start with [Install](guide-install), then the
+[Quickstart](guide-quickstart). The [manifest reference](guide-manifest)
+covers every key and [Boxes](guide-boxes) covers running several at once.
+[Roles](guide-roles) make a box recipe shareable across
+workspaces, [Groups](guide-groups) start several of them together sharing
+one directory, and [the broker](guide-broker) takes the credential out of
+the box entirely. [What the box can reach](guide-access) is the security
+model — read it before granting anything. [What changed](changelog) is
+the plain-words history.
+
+The working documents — [Concept](concept), [Plan](plan),
+[Status](status) — are the project's own source of truth, rendered here
+unchanged from the repository root.
