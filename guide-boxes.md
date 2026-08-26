@@ -44,7 +44,7 @@ $ wormhole box --new        # box: 7d2e04ab91ff (new)
 ```
 
 The role is part of the match. A box's home carries that role's toolchain
-and persona, so an `alphaca-java` run never resumes an `alphaca` box —
+and persona, so a `rust` run never resumes a `java` box —
 that would be the wrong home wearing the name of continuity.
 
 ## What each box keeps to itself
@@ -79,7 +79,7 @@ it bites:
   other. Slower, not broken.
 
 If you want the parallelism without the sharing, give each box its own
-clone — the same thing [groups](guide-groups) require:
+clone:
 
 ```sh
 git clone git@github.com:you/proj.git ~/work/proj-b

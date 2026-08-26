@@ -125,6 +125,5 @@ unreferenced. Guessing wrong there costs a gigabyte-scale rebuild.
 - [The manifest](guide-manifest) — every key, including the boundary ones
 - [Boxes](guide-boxes) — several in one folder, resumable by id
 - [Roles](guide-roles) — one recipe, any workspace
-- [Groups](guide-groups) — several boxes that wake each other
 - [The broker](guide-broker) — the credential off the box for good
 - [What the box can reach](guide-access) — the security model

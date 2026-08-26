@@ -205,7 +205,7 @@ wormhole: this wormhole reads manifest version 1, not "v1alpha1"
 The key exists for exactly that case. An *added* key is already caught
 without it — unknown keys are refused — but a *renamed* one would surface
 as a heap of unknown-field errors instead of "your wormhole is too old".
-`group.toml` carries the same key, read the same way.
+
 
 ## What a second run does
 

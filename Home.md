@@ -40,7 +40,7 @@ The rest of the commands:
 | `wormhole doctor` | nine host probes and a plain verdict — run this first |
 | `wormhole ps [--all]` / `attach` | what is running or kept, and a second terminal into it |
 | `wormhole usage` | what is left of the account's usage windows |
-| `wormhole group` / `task` / `hall` | several boxes that wake each other |
+| `wormhole role add <url>@<sha>` | install a role from a git repository, pinned to a commit |
 | `wormhole broker` | the host-side proxy that holds the credential |
 | `wormhole gc` | what the data home holds, and what of it can go |
 
@@ -48,8 +48,7 @@ Start with [Install](guide-install), then the
 [Quickstart](guide-quickstart). The [manifest reference](guide-manifest)
 covers every key and [Boxes](guide-boxes) covers running several at once.
 [Roles](guide-roles) make a box recipe shareable across
-workspaces, [Groups](guide-groups) start several of them together sharing
-one directory, and [the broker](guide-broker) takes the credential out of
+workspaces, and [the broker](guide-broker) takes the credential out of
 the box entirely. [What the box can reach](guide-access) is the security
 model — read it before granting anything. [What changed](changelog) is
 the plain-words history.

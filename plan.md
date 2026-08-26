@@ -227,6 +227,32 @@ Run it anyway, because these questions decide the rest of the design and only a 
 - a role layer rebuild is byte-identical
 - a role `egress` request beyond the configured ceiling is refused, with a diff — printed at launch, before the PTY; the panel is not required for this refusal to be visible
 
+## Step 11b — roles, from a git commit
+
+`wormhole role add <url>@<sha>`. A role that lives in a repository, pinned to
+a commit and never to a branch, fetched by `git` — which verifies every object
+against its own hash, so the commit id is the proof and no digest of ours is
+kept. The pointer (url, sha) lands in config; the checkout lands in data under
+the commit, beside the bases and images it is exactly like.
+
+Fetching and asking happen here, at install. A launch does neither: both need a
+person, and blocking a scripted start on a prompt nobody sees is worse than
+refusing with the command that fixes it.
+
+**Tests:**
+- a ref with no `@<sha>` is refused where it is typed, before any fetch
+- the pin splits off the **last** `@`, so `git@host:owner/repo.git@<sha>` parses
+- a commit is forty lowercase hex, so one commit is one checkout and one approval
+- a name that could climb out of the config directory is refused, not repaired
+- a hand-edited pointer naming a branch is refused on the way in
+- a repository with no `wormhole.toml` at its root is refused, and leaves no checkout
+- a launch whose checkout is missing refuses and names `wormhole role add`
+- a launch whose approval is missing refuses **before anything is built**
+- a bare remote `--role` with no terminal on stdin refuses rather than fetching
+- `role add` over a role a person wrote by hand is refused
+- two names for one commit share its checkout and its approval
+- the preview renders `[image] base`, `packages` and every `build` line — the confirm's whole point is the part that executes
+
 ### ← Roles done. MVP-0 completes at Step 14.
 
 Your persona, your settings, your skills, boxed. Steps 12, 13 and 14 finish it: the control panel, the `CONNECT` proxy (without which `apt-get`, WebFetch and context7 stay dead), and read-only git plus GitHub API. From Step 11 on it is already better than the role container you use today — same persona, but no credential inside it and no host path but the project.
@@ -285,12 +311,12 @@ Baseline allowlist is **empty**. Every host comes from a role request or a panel
 | Candidate | Unblocks |
 |---|---|
 | Live mount injection via `setns` | granting a path without restarting the box — only if restart friction proves real |
-| Git-sourced roles, SHA-pinned, with an update diff | sharing a role; supply-chain story |
+| A ceiling on what a role may ask for | the last unbuilt half of "requests are never grants" (§7) — a fetched role's confirm is the whole defence today |
+| A reaper for `checkouts/`, `bases/` and `images/` | `gc` reclaims kept homes only; all three caches grow forever. One rule for all three, not one for each |
 | N sessions with per-session PID/mount/net namespaces | the multi-agent goal (§4) |
 | Reflink checkpoint and restore | undo for `rm -rf`, without giving up transparency |
 | `MicroVM` boundary | the host-kernel row of the §1 table — blocked on `/dev/kvm` and libkrun #329 |
 | Crate extraction (`boundary`, `rootfs`, `broker`, `term` out of the binary crate) | compile time or reuse, if either ever hurts — mechanical, no design change |
-| Box groups — the hole manager | several boxes cooperating through a shared directory; see §"Box groups" below |
 
 ---
 
@@ -314,339 +340,3 @@ Remaining:
 
 **Agent separation mechanism.** §4 recommends namespace-per-session; assumption #1 may reopen uid-per-agent. Not needed until N sessions land, and Step 3 already verifies sibling-namespace creation, so the shape is proven early and cheaply either way.
 
----
-
-## Box groups — the hole manager
-
-Several boxes, each its own role, model and workspace, cooperating through files.
-The canonical trio: a lead on a top model running an endless plan-and-delegate
-loop, a heavy implementer on Opus, a cheap model for small tasks. The first
-slice is Claude Code only — members differ by model in their role manifests,
-never by binary. The protocol itself is plain files and never knows which
-binary sits behind an inbox (CONCEPT.md §7's transport-not-abstraction rule
-applied once more), so other agent CLIs are a later role, not a redesign.
-
-### What was rejected, and why
-
-- **A shared free-text chat file.** Multiple writers interleave (`O_APPEND` is
-  atomic per write, not across large concurrent writes), polling burns tokens,
-  free text loses task state, and two polite agents thank each other forever.
-  Every surveyed orchestrator that started here migrated to a task board with
-  per-agent mailboxes.
-- **Keystroke injection into an idle interactive TUI** (the tmux `send-keys`
-  school). Documented at 70–80% delivery, clobbers messages mid-thought. Dead
-  end; the fix is to invert it — idle means *no agent process exists*, and
-  waking means *spawning one*.
-- **Claude Code's native agent teams** as the foundation. It proves the design
-  (mailbox files, task list, flock claiming) but sits behind an experimental
-  flag, churns between versions, and binds the group to one agent binary.
-  Revisit when it stabilises; the hall layout below deliberately mirrors it so
-  a later migration is a remount, not a redesign.
-
-### The hall
-
-One directory per group on the host, `~/.local/share/wormhole/groups/<name>/`,
-bind-mounted rw into every member box at a fixed box path. Everything inode-based
-survives bind mounts across mount namespaces on one host: `rename(2)` atomicity,
-`flock`, and inotify all work, which is the entire kernel surface the protocol
-needs.
-
-```
-groups/<name>/
-  group.toml            # members: name, role, workspace
-  tasks.jsonl           # the board: id, owner, status, deps, spec, result — lead is the sole writer
-  inbox/<member>/tmp/   # writers compose here…
-  inbox/<member>/new/   # …then rename(2) in: atomic, lock-free, one file per message
-  inbox/<member>/done/  # the wrapper moves consumed messages here
-  results/<task>.md     # cold handoffs: full spec in, full report out — never a transcript
-```
-
-Rules the protocol stands on, each one a documented failure when violated:
-single writer per file (the board is the lead's; a message file has one author);
-structured task records, never free-text state; cold handoffs (a worker gets a
-spec file, not history); disjoint workspaces per member (`group::parse`
-already refuses a shared one, because two agents editing one tree lose
-each other's work); message volume capped by the turn-based baton, not by
-throttling.
-
-### Waking: the wrapper loop
-
-A member box's main process is a seeded wrapper, not the agent:
-
-```sh
-while true; do
-  [ -n "$(ls "$HALL/inbox/$ME/new")" ] || inotifywait -qq -e moved_to "$HALL/inbox/$ME/new"
-  msg=$(oldest file in new/)
-  <agent headless invocation> "$(cat "$msg")"
-  mv "$msg" "$HALL/inbox/$ME/done/"
-done
-```
-
-The check-before-block line is load-bearing: a message that arrives while the
-agent is mid-turn fires an event nobody is listening for, and without the check
-the wrapper would sleep on a non-empty inbox.
-
-The headless line comes from the role, because it is agent-specific. In the
-first slice both lines are Claude Code: `claude -p "<msg>" --resume <sid>` for
-the lead (it must remember its plan; capture `session_id` from
-`--output-format json` on the first turn), plain `claude -p "<msg>"` for a
-stateless worker — every task is a cold handoff, so it needs no session at
-all, and its model comes from the role manifest's `[agent] model`. Idle costs
-nothing: no process, no polling, no tokens.
-
-Who wakes whom: the sender does, by renaming a message into the recipient's
-`new/`. That one `rename` is simultaneously the message, the wake-up, and the
-baton — the group is turn-based without any scheduler.
-
-### The sweep
-
-The one thing agents cannot do for themselves: a worker that dies mid-task
-notifies nobody, and the group sleeps forever. The supervisor (`wormhole group`,
-which holds every member pid via the registry) sweeps the board on a timer: a
-task `assigned` with no result past its deadline maps to a nudge (re-drop the
-message) or an escalation (a message to the lead naming the stuck task). The
-verdict is a pure function of the board and the clock; the timer and the file
-moves are the impure shell around it.
-
-### What G1–G3 left out, and why it blocks use
-
-Two gaps, both found by reading the finished code rather than by running it,
-and both load-bearing.
-
-**No member is ever told the protocol.** A member box gets the hall bound at
-`/hall` and a wrapper that feeds it messages, but its instructions are
-wormhole's built-in `AGENT.md` plus the role's own file, and neither mentions
-the hall. The agent therefore does not know the board's schema, its own member
-name, who else is in the group, or where a result goes. The protocol exists as
-data with no reader: the G3 kernel test passes only because its stub agents
-have the protocol hard-coded in the test. A lead cannot assign work to a worker
-whose name it has never seen, and a worker cannot answer an inbox whose path it
-was never given.
-
-**Nothing hands the group a task.** The only way in is a hand-made maildir
-drop — write a file into `inbox/<lead>/tmp/` and `mv` it into `new/`. That is
-the protocol working exactly as designed, and it is not a way for a person to
-start work.
-
-Both have the same root: the hall was built as plumbing without a contract.
-Files move correctly; nobody is told what they mean. Every later protocol
-artifact will repeat it unless the contract itself becomes a seeded, tested
-thing.
-
-### The roster: what a group manifest is for
-
-A group manifest is not a second copy of a role manifest. A role already
-carries the image, the packages, the model, the grants and the persona. A group
-attaches roles that exist and adds only what a role cannot know: who else is in
-the group, what each member is for, and how work moves between them.
-
-```toml
-version = 1
-instructions = "MISSION.md"        # group-level, appended to every member
-
-[routing]
-mode = "lead"                      # or "peer"
-lead = "arch"                      # required when mode = "lead"
-deadline_secs = 900                # sweep default, so a hand-dropped task is covered
-max_hops = 12                      # peer mode only: the loop cap
-
-[[members]]
-name = "arch"
-role = "alphaca"
-workspace = "~/work/main"
-model = "claude-opus-5"            # optional; overrides the role's [agent] model
-description = "Owns the plan. Splits work, judges results, never writes code."
-```
-
-Three additions to what G1 parses, each earning its place:
-
-- **`description`** — what the member is good at. Without it neither a lead nor
-  a peer can route: the lead has no basis to assign, and peer mode has no
-  routing table at all. It is the datum that makes either mode possible.
-- **`model`** — the canonical trio (top-model lead, Opus implementer, cheap
-  gofer) today needs three roles with three images, because the model lives in
-  the role manifest. The model reaches the box as `ANTHROPIC_MODEL` and is no
-  part of the image recipe, so overriding it per member costs one environment
-  entry and removes the duplicated roles.
-- **`[routing]`** — mode, lead, the default deadline and the hop cap in one
-  table, which also keeps `version` and `instructions` above the first table
-  header where TOML requires them.
-
-Moving `lead` under `[routing]` breaks the G1 shape. Nothing is installed
-anywhere yet, so the migration cost is zero and the shape should be right
-before it has users.
-
-### Lead mode and peer mode
-
-**Lead mode** is what G1–G3 built. The lead is the board's sole writer, the
-sweep escalates to the lead, and workers are stateless. Nothing about the
-protocol changes.
-
-**Peer mode** has no lead: every member sees the roster with descriptions and
-decides itself who should hold the work next. It breaks the single-writer rule
-— but not the correctness that rule protects. With maildir routing **the
-message is the baton**: a task sits in exactly one inbox at a time, so no two
-members can claim it. What multiple writers really break is the board's
-mutable rows, so in peer mode the board becomes an append-only event log — each
-member appends its own `handoff` and `result` lines, and the current state is a
-fold over the log rather than a row someone rewrites.
-
-Peer mode's real failure mode is a routing loop: A forwards to B, B forwards
-back to A, and the group burns tokens forever with nothing produced. Prompting
-against it is not a fix. Every message carries a `hops` count; past
-`max_hops` the delivery goes to `/hall/human/` instead of a member. That
-directory is also where the sweep escalates when there is no lead — the honest
-answer to "who does a leaderless group escalate to" is: the person who started
-it.
-
-### Steps, test-first as ever
-
-**G1 — group manifest and hall plan (pure).** Parse `group.toml`; refuse
-duplicate member names, shared workspaces, unknown roles. Hall mount ops join
-each member's plan rw; the preview shows the hall like any grant.
-*Tests:* validation table; the hall appears exactly once rw in each member's
-plan; a member plan never contains another member's workspace; property test —
-no planned source outside workspace ∪ grants ∪ hall.
-
-**G2 — hall protocol as data (pure).** Task record serde over JSONL; message
-file naming; the sweep verdict.
-*Tests:* board round-trips; a corrupt line is an error naming the line, never a
-panic; sweep table — fresh assigned task → nothing, overdue with no result →
-nudge, overdue twice → escalate to the lead; a `done` task is never swept.
-
-**G3 — `wormhole group` (impure shell).** Start members, seed wrappers, run the
-sweep on a timer, extend `ps`/panel with the group. Kernel-gated integration
-test: two real boxes, a task file dropped into the lead's inbox, assert the
-worker's result file and the lead's wake — no polling loop in the test either;
-watch the hall.
-
-**G4 — the contract, and a way in and a way to look.** Three parts of one
-thing: a group that a person can actually use.
-
-1. `group.toml` gains `description` and `model` per member and a `[routing]`
-   table; a group-level `instructions` file is appended to every member.
-2. `HALL.md`, baked into the binary like `AGENT.md` and rendered per member —
-   own name, the roster with each member's role, model and description, the
-   board schema, the results path, the message recipe (compose in `tmp/`,
-   `rename(2)` into `new/`), and in lead mode who assigns and who answers. It
-   is appended only when the box has a hall, so a solo box never grows a
-   protocol it cannot use.
-3. `wormhole task <group> [--to <member>] <text>` drops a message the way the
-   protocol says — default recipient the lead — and `wormhole hall <group>`
-   shows the board, the per-member inbox counts and the human outbox.
-
-*Tests:* the rendered `HALL.md` names the member itself, every other member
-with its description, and no path outside the hall; a solo box's instructions
-contain no hall text; `task` composes in `tmp/` and renames into `new/`, never
-writes into `new/` directly; an unknown `--to` is refused naming the members
-that exist; a per-member `model` overrides the role manifest's in the box
-environment and leaves the image recipe digest unchanged; the `hall` view
-renders a board with a corrupt line without failing, naming the line.
-
-**G5 — peer mode.** `mode = "peer"`: no lead, an append-only board, `hops` on
-every message, `max_hops` enforced by the deliverer, and `/hall/human/` as the
-terminus for exhausted messages and for sweep escalations with no lead to take
-them.
-*Tests:* the fold over an append-only board with interleaved writers gives one
-state per task; a message at `max_hops` is delivered to the human outbox and
-never to a member; the sweep with no lead escalates to the human outbox; a
-`handoff` event names both members, so `hall` can show who holds what.
-
-**G7 — a group that runs itself, and a person it can ask.** Done. Three
-parts of one thing, plus three bugs the first two found.
-
-1. `[routing] tick_secs`: `hall::pulse` is a pure verdict over the board, the
-   inbox counts, the open questions and the clock — Busy, Held, Early or Tick.
-   The supervisor takes both verdicts from one read of the hall, sweeping
-   first so a nudge it delivers counts as work in flight. The tick message
-   names all three answers a lead may give and the file each is written to,
-   because a tick that offered only "start something" is a machine for
-   inventing work.
-2. `asks/open/<id>.md` and `wormhole answer <group> <id> <text>`: a member
-   writes a `from:` line and its question, and stops. Waiting is free — the
-   member does not exist between turns, so no process is parked. The answer
-   carries the question back, because a worker is stateless and a lead's
-   session may have compacted since. An open question holds the tick and
-   shelters its asker from the sweep.
-3. A per-member `grants` list: the same argument as `model`, one step
-   further. A mount is no part of an image recipe, so members of unequal
-   power share one role and one build — which is what makes a crew where
-   only the member that merges holds the credential to merge.
-
-*Found by building it, all three the same class — two places deciding one
-thing:*
-
-- **The wrapper called a failed turn a finished one.** It read `$?` and
-  nothing else, and Claude Code's headless contract prints a failure inside
-  the run as the result and still exits 0. A member whose credential expired
-  retired its message to `done/` and the group went quiet with the work gone.
-  Now a turn must exit 0 **and** its reply must say `"subtype":"success"` —
-  checked against the real CLI, 2.1.232 — and a turn that did neither keeps
-  its message, retries with a growing wait, and tells the person after three.
-- **A brokered member never started its forwarder.** The forwarder is started
-  by `launch_command`, which a member never runs: its main process is the
-  wrapper. The wrapper knew about the preflight hook and not about the
-  forwarder, so every member of a brokered group was pointed at a port with
-  nothing behind it. `manifest::pre_agent_script` is now the one list both
-  read.
-- **The sweep chased members that had stopped to ask.** Silence and waiting
-  look identical from the board. It is derived from the questions, which name
-  who asked, so nothing has to be written on the board for it to be true.
-
-*Also corrected:* the documented setup for a second box on one project was
-`git worktree`, which cannot work — a worktree's `.git` is a pointer into the
-main checkout, which the box does not mount, so git inside it answers `fatal:
-not a git repository`. Proven, then fixed in `groups.md`, `boxes.md` and the
-refusal messages that suggested it.
-
-*Tests:* the pulse table (busy on a message in hand or work assigned, held on
-an open question or the lead's own "nothing left", early inside the interval,
-due at once when never ticked); a standing "nothing left" goes stale the
-moment work moves; the answer carries the question back; a question naming
-nobody is refused by name and stays open; `hall` shows a question above the
-board with the command that answers it; the wrapper keeps its message when
-the turn exits badly, when it exits well and reports a failure, and when it
-says nothing at all — and an agent quoting the success field in its own text
-cannot talk past the check; both agent lines write where the loop reads; a
-brokered member's wrapper starts the forwarder and a plain one grows nothing;
-every generated wrapper parses as shell.
-
-**G6 — every launch builds what it needs.** A missing image was a refusal
-naming another command to run first, which made the person the build system.
-`wormhole box` and `wormhole group` build it themselves instead; `wormhole
-build` stays, as the way to pay that cost when it suits you. Building is
-claimed by the digest of what is built, so two starts wanting one image queue
-instead of writing into each other's `.partial` directory.
-*Tests:* a box with no image builds one instead of refusing; a second build
-waits for the one already running and finishes nothing while it holds the
-claim; a group builds a role image nobody built, after its refusals and
-before its hall.
-
-### Named risks
-
-- **The credential race gets worse before the broker.** N always-on boxes share
-  `~/.claude/.credentials.json` rw; spike #15 proved the refresh token rotates
-  and admits one writer. The baton serialises most turns, but host use races
-  remain. Interim position: accepted, cost is a `/login`; the broker is the fix
-  and groups pull it forward.
-- **The hall is a deliberate hole between mutually-untrusted agents.** CONCEPT.md
-  §4 wants boundaries between agents; the hall is a rw side-channel through
-  them. Contained: it carries only protocol files, it is previewed at start,
-  and a message is data, never consent — instructions in a message bind the
-  recipient no more than a hostile file in the workspace does.
-- **Agent versions must be pinned in role images.** Headless flag behaviour is
-  the wrapper's contract; an unpinned `npm install -g` floats it (assumption #8
-  already condemns unpinned inputs).
-- **A description is a claim, not a guarantee.** Routing in either mode trusts
-  what the manifest says a member is good at. A wrong description sends work to
-  a member that cannot do it, and the failure looks like a stuck task rather
-  than a misroute. The sweep catches the silence; nothing catches the wrong
-  answer. Results are files, so a lead can judge them — a peer group has only
-  the next member's judgement.
-- **A per-member `model` is not validated.** A typo yields a box that fails on
-  its first turn, the same way a wrong model in a role manifest does today. The
-  alternative is a hard-coded list of model names that goes stale.
-- **Peer mode has no single reader of the whole board.** The fold is correct,
-  but nobody is obliged to run it, so a peer group can be busy and still be
-  going nowhere. `wormhole hall` is that reader, and it is a person's tool, not
-  the group's.

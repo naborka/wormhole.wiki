@@ -9,14 +9,14 @@
 - [The manifest](guide-manifest)
 - [Boxes](guide-boxes)
 - [Roles](guide-roles)
-- [Groups](guide-groups)
-- [The crew](guide-crew)
 - [The broker](guide-broker)
 - [What the box can reach](guide-access)
+- [What every box tells its agent](agent)
 - [What changed](changelog)
 
 # Working docs
 
+- [The words this project uses](language)
 - [Concept](concept)
 - [Plan](plan)
 - [Status](status)

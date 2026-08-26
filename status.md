@@ -15,7 +15,7 @@ Update this file in the same commit as the change it records.
 `CONCEPT.md` says what and why, `PLAN.md` says in what order and with which tests. This file only tracks state.
 `AGENT.md` holds the default instructions every box hands its agent, baked into the binary and seeded into the box home on every start.
 
-Tests today: **426** (`cargo test`: 376 pure, 50 binary), **32 kernel** (`cargo test -p wormhole --features kernel-tests`, real host only; the group test also needs `inotify-tools`).
+Tests today: **357** (`cargo test`: 297 pure, 60 binary), **31 kernel** (`cargo test -p wormhole --features kernel-tests`, real host only).
 
 ## Done — an agent runs in a box today
 
@@ -28,22 +28,17 @@ from `wormhole.toml`, with permissions bypassed, and it holds the terminal.
 | `wormhole box -- <cmd>` — same box, your command instead of the agent | `cargo run -p wormhole -- box -- sh` |
 | `wormhole build` — fetch the rootfs by URL, verify its sha256, `apk add`, run `[image] build`; two caches | `cargo run -p wormhole -- build` |
 | `wormhole run [--grant <path>]... [--dns <ip>] [--image <dir>] -- <cmd>` — the boundary on its own, no manifest | `cargo run -p wormhole -- run -- sh -c 'ls -a /; echo $$'` |
-| `wormhole ps [--all]` — running boxes: id, name, pid, agent, group, uptime, workspace; reaps dead entries. `--all` lists every box the host keeps, running or idle, most recently used first | `cargo run -p wormhole -- ps --all` |
+| `wormhole ps [--all]` — running boxes: id, name, pid, agent, uptime, workspace; reaps dead entries. `--all` lists every box the host keeps, running or idle, most recently used first | `cargo run -p wormhole -- ps --all` |
 | `wormhole attach <id> [-- <cmd>]` — a second terminal into a running box. Default is the box's agent (attaching means getting back to the agent); `-- sh` for a shell | `cargo run -p wormhole -- attach a3f9c1e40b2d` |
-| `wormhole box --role <name\|dir>` — a role's manifest, instructions and preflight from `~/.config/wormhole/roles/<name>/`, or any directory when the argument has a `/`. An explicit `--role` beats the workspace's own manifest | `cargo run -p wormhole -- box --role architect` |
+| `wormhole box --role <name\|dir\|ref>` — a role's manifest, instructions and preflight from `~/.config/wormhole/roles/<name>/`, or any directory when the argument has a `/`, or a pinned commit when it starts with a transport. An explicit `--role` beats the workspace's own manifest | `cargo run -p wormhole -- box --role alphaca` |
+| `wormhole role add <url>@<sha> [--as <name>]` — a role that lives in a git repository, pinned to a commit and never a branch. `git` verifies every object against its own hash, so the commit id is the proof and no digest of ours is kept. Fetches it, shows the whole recipe — grants, env, hooks, **and** the base, the packages and every `[image] build` line — and asks. One approval per commit, host-wide; a changed pin shows old sha → new sha and asks again. The pointer goes to config, the checkout to `~/.local/share/wormhole/checkouts/<sha>` | `cargo run -p wormhole -- role add github:you/role@<sha>` |
 | `wormhole usage` — what is left of the account's usage windows: session, weekly, and the scoped weekly one that binds first, with reset countdowns. During conversation the same reading shows in Claude Code's status bar as `SESSION: 13%  FABLE: 78%  WEEKLY: 47%`, kept fresh from the host — the box holds no credential and makes no call for it | `cargo run -p wormhole -- usage` |
 | bare `wormhole` — the panel: every box, running and idle, most recently used first. Enter does the one thing that row allows — join a running box's agent, or start an idle one again in its own workspace. `n` makes another box here: it picks a source (workspace manifest or an installed role), previews everything the box will see, then starts it; `d` stops a running box, `q` quits | `cargo run -p wormhole` |
-| `wormhole group <name>` — the hole manager: starts every member of `~/.config/wormhole/groups/<name>/group.toml` in its own box (role, model and workspace each their own), all sharing the hall rw at `/hall`. Each member's main process is a seeded wrapper: check the inbox, block on `inotifywait` only when it is empty, feed the message to `claude -p` (the lead adds `--resume`), retire it to `done/`. The supervisor sweeps the board on a timer: overdue → nudge, overdue twice → escalate to the lead, each once per assignment. `ps` and the panel show the GROUP column. Every member is told the protocol: `HALL.md` rendered with its own name, its inbox and the roster with what each member is for | `cargo run -p wormhole -- group trio` |
-| `wormhole task <group> [--to <member>] <text>` — hands a group work the way the protocol says: composed in `tmp/`, `rename(2)`-d into the recipient's `new/`. Default recipient is the lead. Writes nothing on the board — the lead is its only writer | `cargo run -p wormhole -- task trio "plan the migration"` |
-| `wormhole hall <group>` — questions waiting on a person first, then the board, the per-member inbox counts, the lead's standing "nothing left to do" and the human outbox. A board line or a question that cannot be read is named and the rest still shows | `cargo run -p wormhole -- hall trio` |
-| `wormhole answer <group> <id> <text>` — the other half of the human gate. A member writes `asks/open/<id>.md` (a `from:` line, then the question) and stops existing; the answer is delivered to whoever asked with the question repeated back inside it, and the question moves to `asks/done/`. Waiting costs nothing — no process is parked and no tokens are spent | `cargo run -p wormhole -- answer trio q1 "yes, behind a flag"` |
-| `[routing] tick_secs` — always-on. When no inbox holds a message, nothing on the board is assigned and no question is open, the supervisor wakes the lead and asks what is next. Three honest answers: assign it, ask a person, or write `quiet` and stop. The `quiet` marker suppresses further ticks, and only a person's message retracts it — `task` and `answer` each clear it as they deliver, and nothing else does, because the lead writes it during the very turn that still makes the group look busy. Absent is off, and `0` is refused rather than read as off | `tick_secs = 1800` in `group.toml` |
-| The crew — four boxes (plan, build, review, ship) on one role and one image, taking a concept document to merged code and asking a person only about new features and changes that are expensive to undo. `ship` alone is granted the credential that merges and deploys | `sh groups/crew/setup.sh && wormhole group crew` |
 | `wormhole gc [--delete]` — what the data home holds and what of it can be given back. Reclaims dead box directories and homes whose workspace is gone; images and bases are reported with their size and never removed, because nothing records what references them | `cargo run -p wormhole -- gc` |
 | `wormhole broker` — the host-side proxy on a unix socket. Holds the credential, renews it under a lock, strips the box's dummy key and injects the real token, and streams the reply straight back. A box with `[access] broker = true` gets the socket and wormhole's own binary bound read-only under `/run`, starts a forwarder on its loopback, and is pointed at it by `ANTHROPIC_BASE_URL` — so the box holds no credential and needs no route | `cargo run -p wormhole -- broker` |
 | `wormhole doctor` — 9 host probes, pure verdict, exit code | `cargo run -p wormhole -- doctor` |
 | Purity guard: `wormhole-core` has no OS or I/O dependencies | `cargo test -p wormhole-core purity` |
-| The handbook — install, quickstart, the manifest reference (every key, grouped by what it decides), boxes, roles, groups, the broker, the access model, plus these working docs rendered | `mdbook serve docs` (deployed to GitHub Pages by `.github/workflows/docs.yml`) |
+| The handbook — install, quickstart, the manifest reference (every key, grouped by what it decides), boxes, roles, the broker, the access model, plus these working docs rendered | `mdbook serve docs` (deployed to GitHub Pages by `.github/workflows/docs.yml`) |
 
 What the box gives the agent: user, mount, UTS and PID namespaces; a writable
 throwaway root from the image; the workspace read-write at its host path; the
@@ -158,12 +153,7 @@ What a review of the finished code found, each fixed at the root as well:
 - **N boxes asked for one account's usage windows N times a minute.** The
   windows are the account's and the cache is shared, but each box's thread
   fetched on its own timer. The fetch is gated on the shared reading's age:
-  a group of six asks the rate-limited endpoint once a minute, not six times.
-- **The sweep verdict made its caller find the task again**, twice, through
-  two lookups that could not fail but had to be handled anyway. The verdict
-  carries the task it is about and answers recipient, body and delivery key
-  itself, so "a nudge goes to the owner, an escalation to the lead" is a
-  tested decision instead of a line in the supervisor.
+  six boxes ask the rate-limited endpoint once a minute, not six times.
 
 What a second pass over the review's own output found, each fixed at the root:
 
@@ -185,10 +175,6 @@ What a second pass over the review's own output found, each fixed at the root:
   plan, and after dropping capabilities it reads its own `/proc/self/status`
   and refuses if any is left. The plan was exhaustively tested and was never
   what the box ran behind — the mounts were, and nothing checked they agreed.
-- **A corrupt board line disabled the sweep entirely.** `parse_board` returned
-  at the first bad line, so one bad write by the lead stopped the only thing
-  watching for a member that died silently. It reports the line and reads the
-  rest — the same discipline the box registry needed for the same reason.
 
 What a documentation audit of the finished code found:
 
@@ -200,7 +186,7 @@ What a documentation audit of the finished code found:
   hand-picked fields at each call site, so a new way out could be added
   without the banner being told. It takes the whole `RunArgs` now
   (`Banner::for_run`), which also puts the grant count — grants plus the CA
-  bundle plus a group's hall — in the pure core where it is tested, instead
+  bundle — in the pure core where it is tested, instead
   of an untested helper in the binary.
 
 What running the panel on a real terminal found:
@@ -216,18 +202,6 @@ What running the panel on a real terminal found:
   draws those lines on its own screen, and every other surface prints them
   once. The regression test drives the panel on a real pty and fails on any
   newline with no carriage return in front of it.
-- **`wormhole group` created a member's home, and a home is a box's to
-  create.** It made the directory and seeded the wrapper there before
-  starting the member; a member that then failed to start left a home with
-  no record in it — unlistable, unresumable, and exactly what the panel was
-  shouting about. The box seeds its own home now, wrapper included, so a
-  home cannot exist without the record that makes it a box. Which wrapper
-  a member runs is one function in the core (`group::member_wrapper`), so
-  the box cannot pick a different one from what `wormhole group` would.
-  "A member is its workspace's first box" moved with it: the child is told
-  which member it is, not which box, and a first box that belongs to
-  another role is refused rather than handed over — that home carries the
-  other role's toolchain and history.
 - **An empty or relative `XDG_DATA_HOME` scattered the store into whatever
   folder wormhole was run from.** The variable was taken as given. A
   relative store follows the working directory, so a box started in one
@@ -243,14 +217,6 @@ Ordered. Each step ends with something runnable.
 | # | Step | Why now |
 |---|---|---|
 | N9b | **Create from the panel.** First half done: `n` lists the workspace manifest and every installed role, shows a full permission preview (grants, CA trust, dns, env, hooks, image state) before starting. Remaining: editing grants interactively and writing the choices back into a manifest | picker and preview **done**; grant editing open |
-| G1 | **Groups, part one — manifest and hall plan (pure).** `~/.config/wormhole/groups/<name>/group.toml` names the members: each a role plus a workspace. Validation refuses duplicate member names and shared workspaces — two agents editing one tree lose each other's work, so cooperating agents get worktrees. The hall, one shared directory under `~/.local/share/wormhole/groups/<name>/`, enters every member's mount plan rw at a fixed box path and is previewed like any grant | **done**: `group::parse` refuses duplicate names, shared workspaces, unknown roles, unsafe member names and a non-member lead; `group::hall_grant` binds the hall rw at `/hall` in every member's plan; `group::preview` shows members and the hall before anything starts |
-| G2 | **Groups, part two — hall protocol as data (pure).** Task records in `tasks.jsonl` (id, owner, status, spec, result; the lead is the sole writer), messages as maildir files (write to `tmp/`, `rename(2)` into `inbox/<member>/new/` — atomic, lock-free), and the sweep verdict: a task assigned with no result past its deadline maps to a nudge or an escalation, as a pure function of the board and the clock | **done**: `hall::parse_board` names the corrupt line instead of panicking; `hall::message_name` sorts by arrival; `hall::sweep` nudges past the deadline, escalates past twice it, and never touches `done` tasks or answered ones. Tasks carry `assigned_unix` and `deadline_secs` so the verdict needs no state beside the board and the clock |
-| G3b | **The wrapper, hardened.** A review of the finished G3 code found three things the first group run would have hit: the wait for a message was unbounded, so an event lost between the inbox listing and the block held a member asleep on a full inbox; an image without `inotify-tools` turned the loop into a hot spin instead of an error; and a member's role preflight hook never ran, because the wrapper replaces `launch_command`. The wait is bounded, the missing binary is named, the hook runs first and a failing one stops the member | **done** |
-| G3 | **`wormhole group` — boxes that wake each other.** Starts every member box with a seeded wrapper as its main process: check the inbox, block on `inotifywait` only when it is empty, feed the message to the agent headless (`claude -p`; the lead adds `--resume <sid>`), move it to `done/`, loop. First slice is Claude Code only — members differ by model, not binary (a top-model lead, an Opus implementer, a cheap model for small tasks). The lead resumes one session across turns; workers run stateless off cold handoff specs. The supervisor runs the G2 sweep on a timer; `ps` and the panel show the group | **done**: `wormhole group <name>` refuses before it starts (missing workspaces), builds every role image its roster needs, builds the hall, seeds per-member wrappers, supervises with the sweep every 30s (each verdict delivered once per assignment), logs each member beside the hall. Kernel test: two real boxes trade a task and a result with zero polling. Roles that join a group need `inotify-tools` in their image |
-| G4 | **The contract, and a way in and a way to look.** What G1–G3 left out, found by reading the finished code: no member is ever told the protocol (a box's instructions are `AGENT.md` plus the role's file, and neither mentions the hall, so the lead does not know the worker names and the worker does not know the lead's inbox), and nothing hands the group a task but a hand-made maildir drop. Three parts: `group.toml` gains `description` and `model` per member and a `[routing]` table (mode, lead, default deadline, hop cap); `HALL.md` baked in like `AGENT.md` and rendered per member — own name, the roster with descriptions, the board schema, the results path, the message recipe — appended only when the box has a hall; `wormhole task <group> [--to <member>] <text>` to hand work in the way the protocol says, and `wormhole hall <group>` to read the board, the inbox counts and the human outbox | **done**: `[routing]` carries mode, lead, the default deadline and the hop cap; `description` is required, because it is the only basis either mode has for routing; a per-member `model` reaches the box as `ANTHROPIC_MODEL` and never touches the image recipe, so the canonical trio needs one image per role and not one per model; `HALL.md` is rendered per member and appended only when the box has a hall; `task` composes in `tmp/` and renames into `new/`, writing nothing on the board because the lead is its only writer; `hall` names a board line it cannot read and shows the rest |
-| G5 | **Peer mode.** `mode = "peer"`: no lead, every member routes by the roster's descriptions. The message stays the baton, so no claim race, but the board becomes an append-only event log folded into state rather than rows one writer rewrites. A `hops` count on every message and a `max_hops` cap stop the A→B→A token loop; exhausted messages and leaderless escalations land in `/hall/human/` — the honest answer to who a leaderless group escalates to | designed, not started |
-| G6 | **Every launch builds what it needs.** A missing image was a refusal telling the user to run another command first — wormhole making the person its build system. `wormhole box` and `wormhole group` now build it themselves, and `wormhole build` is only how you pay that cost when it suits you. Building is claimed by the digest of what is being built, so two starts wanting one image queue instead of writing into each other's `.partial` | **done**: `ensure_image` is the one body behind every launch; a group builds every role its roster needs before the first box starts, and after every refusal, so a group that cannot run wastes no fetch. Replaces the designed `--build` flag, which was a name for a step nothing should have made the user take |
-| G7 | **A group that runs itself, and a person it can ask.** Three parts of one thing: `[routing] tick_secs` wakes an idle lead and asks what is next, offering it three honest answers so it is not a machine for inventing work; `asks/open/` plus `wormhole answer` is a gate a member can stop at for as long as a person takes, costing nothing while it waits; a per-member `grants` list lets four members share one role and one image while only one holds the credential that merges and deploys. Found and fixed on the way: the wrapper read only the agent's exit status, and a Claude Code failure inside a run is printed as the result and still exits 0 — so a member whose credential expired retired its work and the group went quiet; a brokered member never started the forwarder its turns needed, because the wrapper was a second list of what runs before the agent and knew about the preflight hook only; and the sweep chased members that had correctly stopped to ask a question | **done**: `hall::pulse` decides Busy/Held/Early/Tick purely, `hall::sweep` skips members named by an open question, the wrapper judges a turn on its exit status **and** what its reply said (`"subtype":"success"`, verified against Claude Code 2.1.232) and keeps the work either way, `manifest::pre_agent_script` is the one list both the launch command and the wrapper read, and `roles/crew/` + `groups/crew/` are the worked example with a setup wizard |
 
 The security work the MVP postponed, now nearly all done: the capability
 bounding set is stripped and no-new-privs is set (**done**, asserted from the
@@ -265,11 +231,10 @@ now carries bytes: `broker = true` puts the credential on the host's side of the
 boundary for good (**done** — verified end to end, with the dummy key and the
 box's `Host:` header both stripped and the real token injected host-side).
 Pairing it with `network = "none"` is what finally makes the thesis true rather
-than planned; making that pair the default is the remaining step. Groups sharpen
-one postponed item:
-N always-on boxes sharing `~/.claude/.credentials.json` race the rotating
-refresh token (CONCEPT.md spike #15 — it admits exactly one writer), so the
-broker moves from "next" toward prerequisite as groups grow.
+than planned; making that pair the default is the remaining step. One postponed
+item stays sharp: several boxes sharing `~/.claude/.credentials.json` race the
+rotating refresh token (CONCEPT.md spike #15 — it admits exactly one writer), so
+the broker moves from "next" toward prerequisite as a host runs more boxes.
 
 ## Choices worth remembering
 
@@ -318,7 +283,7 @@ dead in a network-less box), the git and GitHub broker, and the control panel.
 | Gap | Closes at |
 |---|---|
 | Host network is still reachable from the box **by default**. `network = "none"` closes it today, and closing it by default needs the broker: an agent with no route cannot reach the API at all | with the broker |
-| The broker serves one connection at a time. An agent makes one request at a time and a group's baton is turn-based, so nothing has needed more yet — but a concurrent client would queue behind the one in flight | when something needs it |
+| The broker serves one connection at a time. An agent makes one request at a time, so nothing has needed more yet — but a concurrent client would queue behind the one in flight | when something needs it |
 | The broker's upstream leg is `curl`, so it forks per request and reuses no connection. The host's CA store and TLS stay the host's business, which is the trade | if latency bites |
 | A credentials grant carries account-level capabilities the preview cannot show: `~/.claude/.credentials.json` brings every hosted MCP connector on the claude.ai account (JIRA, Slack, ...), executing server-side, invisible to the mount plan and the future broker. Documented in the handbook's access model; the real fix is a separate agent account or detached connectors | open |
 | An attached shell carries the attacher's environment, not the box's declared one — that environment lives in PID 1 and nothing can read it back | if it bites; the box's own terminal is authoritative |
@@ -327,12 +292,13 @@ dead in a network-less box), the git and GitHub broker, and the control panel.
 | Bare `wormhole run` inherits the host's environment apart from `HOME`, `HOSTNAME` and `PATH`. `wormhole box` passes only what the manifest declares; the build box passes nothing | closed for `box` |
 | PID 1 ignores any signal it has no handler for, and reaps no orphans. The agent being PID 1 is a design choice; a reaping init would undo it | revisit if zombies bite |
 | A recycled pid can make a dead box's registry entry look alive until its dir is removed | if it bites; the window is one pid wrap |
+| Nothing bounds what a role asks for. `grants` is checked for shape and then mounted as written, so a role asking for `~` gets your whole home if you approve it. A fetched role's confirm — which shows every `[image] build` line — is the whole defence | when the `~/.config/wormhole` ceiling of CONCEPT.md §7 is built |
+| Nothing reclaims `checkouts/`, `bases/` or `images/`. `gc` handles kept homes only. Fixing checkouts alone would leave `gc` inconsistent in a new way, so all three want one rule | when `gc` learns liveness for all three |
 | The panel's `n` picks a role and previews permissions; editing grants interactively is still open | N9b |
 | Attaching without a command starts a second agent process in the box; it shares the home, so `claude --continue` semantics apply, but the original agent's terminal stays where the box was started | if it bites |
 | The box's root copy uses `cp --reflink=auto`: free on btrfs/XFS, silently a full physical copy on ext4 | if startup latency bites; `--reflink=always` would fail loudly instead |
 | `wormhole run` still falls back to the host's `/usr` when given no `--image` | when nothing needs it |
 | The usage windows come from an undocumented endpoint (the one behind Claude Code's own `/usage`); it can change or vanish without notice. Every failure degrades to the last reading with its age shown — `(12m ago)` — never to a wrong number. Fetching also needs `curl` on the host | when the broker exists, the same numbers come from response headers on wormhole's own route |
-| A group must have a lead; there is no leaderless routing | G5 |
 | The status line is seeded for `claude` only; the limits file is written for every box, but no other agent has a standard hook to show it | when a second agent lands |
 
 ## Environment note

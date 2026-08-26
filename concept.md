@@ -158,7 +158,7 @@ A box is a kept thing with an id, not a process: its own `$HOME`, history, login
 
 This reverses an earlier position. Two boxes on one directory *was* forbidden, on the reasoning that a live read-write workspace means interleaved writes, duelling `cargo build` on one `target/`, and competing `git checkout`. Two of those three did not survive contact: cargo and gradle take file locks, so builds queue rather than corrupt. The third did — uncommitted edits are lost silently, and one agent's `git commit -a` sweeps up another's half-written files.
 
-So the cost is real and it is now the operator's to accept, said plainly rather than prevented. Wanting two agents on one tree is a legitimate thing to want, and the alternative — forcing a `git worktree` on everyone — is a policy the tool has no standing to impose. Anyone who wants the separation still has worktrees, and §4's groups still require them.
+So the cost is real and it is now the operator's to accept, said plainly rather than prevented. Wanting two agents on one tree is a legitimate thing to want, and the alternative — forcing a `git worktree` on everyone — is a policy the tool has no standing to impose. Anyone who wants the separation still has worktrees.
 
 What the lockfile now enforces is narrower and absolute: **one process per box.** Two starts into one `$HOME` would be two agents writing one history, one config and one instructions file at once, which is corruption with no operator upside. Keyed by box id rather than workspace path; the kernel ends the claim with the process, so nothing is ever reaped.
 
@@ -337,9 +337,21 @@ This is the correction of a load-bearing bug in the previous design, kept in §9
 
 A role cannot widen its own allowlist or claim your RAM — the same hole §3 refuses for workspace definitions, one layer down.
 
-### Roles in MVP are local directories
+**Not built. Said plainly because it is load-bearing:** nothing bounds what a role asks for. `grants` is checked for shape — absolute, no `..`, not a symlink, no workspace overlap — and then mounted as written. A role asking for `~` gets your whole home read-write if you approve it. The confirm below is the whole of the defence today; the ceiling this section describes is the fix and is not in the code.
 
-`--role ~/.config/wormhole/roles/chief`. No fetching, no SHA pinning, no lockfile, no trust prompt. Git-sourced roles are additive: same directory shape, fetched and pinned to a commit instead of read locally. When they land, roles pin to a SHA and never float on a branch.
+A per-grant denylist would be decoration, not a fix: a role forbidden `~/.ssh` asks for `~` and gets it. That is §2's own argument for `GET`-only on the GitHub API, and it cuts the same way here.
+
+### Roles are local directories, or a git commit
+
+`--role ~/.config/wormhole/roles/chief` reads one locally: no fetch, no pin, nothing to approve. `wormhole role add <url>@<sha>` fetches one instead — same directory shape, pinned to a commit and never to a branch.
+
+**The commit is the verification, not a digest wormhole keeps.** `git` checks every object it receives against its own hash, so the pin is proved locally and the transport is not trusted for anything. The alternative considered and rejected was a sha256 of a codeload tarball: byte-exact, but GitHub's archive bytes are not stable, so it is a pin the server can invalidate. A commit id cannot change.
+
+**A fetched role is confirmed before it runs, once per commit, host-wide.** The screen shows what a stranger's role would do — grants, environment, hooks, *and* the base tarball, the package list and every `[image] build` line, which is the part that executes. A pin is the bytes, so approving it in one workspace approves it in all of them; a changed pin is a different commit with no approval, and `role add` over a name shows old sha → new sha and asks again.
+
+**Fetching and asking happen at install, never at launch.** Both need a person. A launch that found either missing would have to block a scripted start on a prompt nobody sees, so it refuses and names the `role add` instead. The single exception is a ref typed straight at `--role` with a terminal on stdin, which *is* that person.
+
+The pointer (url, sha) lives in config, where a person writes things; the checkout lives in data under the commit, beside the bases and images it is exactly like.
 
 ---
 
@@ -479,7 +491,7 @@ A small set of integration tests boot a real box and assert what only a real ker
 
 ### MVP
 
-Linux. `Namespaces` boundary. Workspace is the cwd. `debian:13-slim` by digest, own registry client, shared agent layer, local-directory roles. Broker: model API with refresh, git fetch/clone, GitHub API `GET`, `CONNECT` proxy with an empty baseline allowlist. One session. TUI control plane with `Ctrl-\`, arriving after the first runnable — launch refusals print to stderr before any PTY exists, broker errors reach the agent as HTTP responses, and the panel's first real customer is the blocked-host prompt of the `CONNECT` proxy. Launch assertions and banner.
+Linux. `Namespaces` boundary. Workspace is the cwd. `debian:13-slim` by digest, own registry client, shared agent layer, roles from a local directory or a git commit. Broker: model API with refresh, git fetch/clone, GitHub API `GET`, `CONNECT` proxy with an empty baseline allowlist. One session. TUI control plane with `Ctrl-\`, arriving after the first runnable — launch refusals print to stderr before any PTY exists, broker errors reach the agent as HTTP responses, and the panel's first real customer is the blocked-host prompt of the `CONNECT` proxy. Launch assertions and banner.
 
 ### Explicitly not in MVP
 
@@ -487,10 +499,10 @@ Linux. `Namespaces` boundary. Workspace is the cwd. `debian:13-slim` by digest, 
 - **Any outward write.** No `git push`, no GitHub API mutation. You push from the host after reading the diff.
 - **Multiple sessions.** The shape is preserved (§4); the count is one.
 - **Live mount injection.** Mount grants are launch-time; changing them restarts the box. No `setns` in MVP. Revisit only if dogfooding shows real restart friction.
-- **Git-sourced roles.** Local directories only.
+- **A ceiling on what a role may ask for.** §7 describes it; nothing enforces it. A fetched role is confirmed by a person before it runs, and that confirm is the whole defence.
 - **Workspace snapshots.** §10, risk 1.
 - **TLS interception.** §2.
-- **A role registry.** Roles are directories, then git URLs. A registry is a distribution problem.
+- **A role registry.** Roles are directories and git URLs; both have shipped. A registry is a distribution problem and stays out.
 
 ### Size
 

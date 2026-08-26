@@ -11,9 +11,84 @@ precise tracker; this is the plain-words version of the same story.
 
 Wormhole runs a coding agent inside a box. The box only sees what you
 explicitly hand it. Everything below is about making that sentence more
-true, and about letting several boxes work together.
+true.
 
 ## Unreleased
+
+### Roles can live in a repository of their own
+
+`wormhole role add github:you/some-role@<commit sha>` installs a role that
+lives somewhere else. wormhole fetches that exact commit, shows you
+everything it would do, asks, and then it is a role like any other:
+`wormhole box --role some-role`.
+
+**A commit, never a branch.** A ref with no `@<sha>` is refused where you
+type it. `git` checks every object it downloads against its own hash, so
+the commit is the proof — the same forty characters mean the same bytes
+forever, and nothing about the connection has to be trusted. A branch
+would mean somebody else's push silently changes what runs on your
+machine.
+
+**You see what runs, before it runs.** A role's recipe carries shell
+commands that build its image on your machine. The screen you approve now
+shows all of them, along with the base it starts from, its packages, the
+host paths it wants, and its environment. That screen was always missing
+the build lines — the part that actually executes — so it showed the
+grants and hid the point. It does not any more, for roles you wrote as
+well as roles you fetched.
+
+Approval is per commit and covers the whole machine, because a commit
+names one set of bytes wherever it is used. Re-pinning a name you already
+have shows the old commit, the new one and the fresh recipe, and asks
+again.
+
+**Nothing fetches or asks at launch.** By the time you start a box,
+everything human is already behind you, so a role from a repository works
+from a script or a timer exactly like a local one. If the commit is not on
+this machine, or nobody has approved it, the launch refuses and prints the
+`wormhole role add` line that fixes it. Typing a ref straight at `--role`
+is the exception — that is you, at a terminal, so it fetches and asks.
+
+Worth being plain about what this does **not** do: nothing limits what a
+role may ask for. A role that asks for your whole home gets it if you
+approve it. Read the screen.
+
+### The handbook is the only documentation
+
+Every document this repository carries is now a page in the handbook. The
+working documents at the root — the concept, the plan, the status, this
+file — were already rendered into it; the instructions every box hands its
+agent and the project's own vocabulary are now pages too, so there is one
+place to read and no second copy to drift.
+
+The research notes on autonomous groups are gone with the feature they
+described.
+
+### Only one role ships in this repository
+
+`alphaca-java` and `geohod-engineer` have moved to repositories of their
+own — `naborka/wormhole-alphaca-java` and
+`naborka/wormhole-alphaca-geohod-engineer` — and `alphaca` stays because
+it is the role wormhole itself is built with. Roles were never meant to
+live in the tool's own repository; now they do not have to.
+
+### Groups are gone
+
+`wormhole group`, `task`, `hall` and `answer` have been removed, together
+with the hall protocol, the member wrapper, the roster, and the crew that
+was built on them. `--hall`, `--group` and `--member` are no longer flags
+on `wormhole box` or `wormhole run`, and `wormhole ps` no longer has a
+GROUP column.
+
+They did not work. Rather than leave a feature in the tool that reads as
+finished and is not, the whole of it comes out — nothing about groups is
+half-present. Everything that made a single box what it is stays exactly
+as it was; the earlier entries below describing group work are kept
+because they are what happened, not what is here now.
+
+A box registry entry written by the older wormhole still carries a `group`
+line. It keeps parsing, so a box running across the upgrade stays
+listable.
 
 ### The box is told the truth about your terminal
 
@@ -140,13 +215,13 @@ colleagues it did not have, and to read a roster listing only itself.
 
 Add a second box for what it *is* — a credential the first one does not
 hold, a context that has not read the code — not for what you hope it
-will do better. [The crew](guide-crew) opens with the numbers.
+will do better. The crew page opened with the numbers.
 
 ### The crew: a worked example that takes a concept to merged code
 
 `roles/crew/` and `groups/crew/` are four boxes — plan, build, review,
-ship — with a setup wizard and a mission file you can edit. Read
-[the crew](guide-crew); it is meant to be copied and changed.
+ship — with a setup wizard and a mission file you can edit. It was meant
+to be copied and changed.
 
 ### Work is no longer lost when an agent cannot start
 

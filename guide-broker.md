@@ -93,6 +93,6 @@ alternative.
 
 | | |
 |---|---|
-| One connection at a time | An agent makes one request at a time and a group's baton is turn-based, so nothing has needed more. A second client queues behind the one in flight |
+| One connection at a time | An agent makes one request at a time, so nothing has needed more. A second client queues behind the one in flight |
 | `curl` per request upstream | No connection reuse. The host's CA store, proxy settings and TLS stay the host's business, which is the trade — wormhole owning a TLS stack would be a large thing to get wrong for no gain |
 | The account's reach is unchanged | A broker cannot see what a *credential* carries. Read [what the box can reach](guide-access#what-a-credential-grant-really-carries) — hosted connectors execute server-side and no boundary here touches them |
