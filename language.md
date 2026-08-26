@@ -61,6 +61,10 @@ _Avoid_: jail, isolation level
 The rootfs tarball a manifest names by URL, verified against `base_sha256` before anything is extracted. Cached under its digest and shared by every image built from it.
 _Avoid_: distro, rootfs image
 
+**Artifact**:
+A file a recipe names by URL and digest, fetched **on the host** and placed in the build box read-only. What `base` already is, for everything else a build installs: the digest is the proof, so the box opens no connection and nothing about the transport is trusted. Cached under its own digest, like a base.
+_Avoid_: download, asset, dependency, vendored file
+
 **Image**:
 The finished read-only tree — base, packages, build lines — cached under a digest of `[image]`. Change a key in that table and the next build builds; change one anywhere else and it does not.
 _Avoid_: layer, snapshot, container image

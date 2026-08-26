@@ -56,7 +56,12 @@ base = "https://example.invalid/rootfs.tar.gz"
 base_sha256 = "<64 lowercase hex>"
 package_sources = ["http://dl-cdn.alpinelinux.org/alpine/v3.22/main"]
 packages = ["bash", "nodejs", "npm", "git", "ca-certificates"]
-build = ["npm install -g @anthropic-ai/claude-code"]
+build = ["npm install -g --offline /tmp/claude-code.tgz"]
+
+[[image.artifact]]
+url = "https://registry.npmjs.org/@anthropic-ai/claude-code/-/claude-code-2.1.246.tgz"
+sha256 = "<64 lowercase hex>"
+into = "/tmp/claude-code.tgz"
 ```
 
 For a real base and a real digest, run `wormhole init` — the
@@ -69,7 +74,64 @@ kept in one place in this repository so they cannot go stale in four.
 | `base_sha256` | That tarball's digest, 64 lowercase hex. Verified before extraction — the only thing standing between a URL and arbitrary code in the box |
 | `package_sources` | Written to `/etc/apk/repositories` before installing. `http` is fine: `apk` verifies package signatures, and a fresh rootfs has no CA store yet |
 | `packages` | `apk add`, once, at build time |
-| `build` | Shell lines run in the image after the packages, in order, stopping at the first failure |
+| `build` | Shell lines run in the image after the packages, in order, stopping at the first failure. Each one is echoed before it runs, so the last line printed is the one that failed |
+| `[[image.artifact]]` | Files fetched on the host and proved by digest, then placed in the build box — see below |
+
+After `apk add`, the build refuses an image whose CA store the packages
+left empty. Alpine's `ca-certificates` trigger discards its own output and
+exits zero, so a bundle it failed to write is reported as a successful
+install and every later `https` fetch fails with a verify error naming no
+cause. The store the packages left behind is the build's business, so the
+build is where it is checked.
+
+### `[[image.artifact]]` — fetched on the host, proved by digest
+
+The rule `base` already lives by, applied to everything else a recipe
+installs. One table per file:
+
+```toml
+[[image.artifact]]
+url = "https://static.rust-lang.org/rustup/archive/1.29.0/x86_64-unknown-linux-musl/rustup-init"
+sha256 = "9cd3fda5fd293890e36ab271af6a786ee22084b5f6c2b83fd8323cec6f0992c1"
+into = "/tmp/rustup-init"
+```
+
+| Key | Meaning |
+|---|---|
+| `url` | Where the bytes come from. Any scheme `curl` speaks, `file://` included |
+| `sha256` | Their digest, 64 lowercase hex. A mismatch stops the build before any box starts |
+| `into` | Where the file appears in the build box. Under `/tmp`, and nowhere else |
+
+**Wormhole fetches it, not the box.** The host is where your resolver,
+your proxy and your trust store already work; what crosses into the build
+box is bytes whose digest the recipe already named. So a build that names
+all its fetches this way opens no TLS connection of its own, and a network
+that intercepts TLS — Cloudflare WARP, a corporate proxy — has nothing to
+intercept. It also cannot substitute the bytes: the digest is fixed.
+
+Four rules follow from what an artifact is, and each is refused rather
+than worked around:
+
+- **`into` must be under `/tmp`.** That is a tmpfs in the build box, so the
+  finished image carries what the artifact *did* and not the artifact.
+  Anywhere else is the image itself, where the bind would leave an empty
+  file behind. `..` is refused before the prefix is believed.
+- **The file is read-only and carries no execute bit.** Bytes off the
+  network are not something to run by accident, so running one is a
+  deliberate `cp /tmp/tool /tmp/run-tool && chmod +x /tmp/run-tool`.
+- **An artifact needs a `build` line.** One nothing could use changes
+  nothing about the image, so two byte-identical images would sit under
+  two digests — the digest would be saying something untrue.
+- **These tables go after every plain key of `[image]`.** TOML reads a
+  `build` or `packages` line written below one of them as part of *its*
+  table, and it is refused by name.
+
+Fetched files are cached under their own digest, so two recipes naming the
+same bytes share one copy and a changed digest can never read the old one.
+
+What a recipe *cannot* pin — the toolchain `rustup` fetches for itself,
+whatever `apk` resolves — still terminates TLS inside the build box. That
+is what `[access] host_ca` is for, and it now reaches the build box too.
 
 ## `[agent]` — who runs
 
@@ -105,7 +167,7 @@ host_ca = false
 | `dns` | The one resolver the box may use. Absent means no DNS at all |
 | `network` | `"host"` (default) or `"none"` — see below |
 | `broker` | `false` (default) or `true` — reach the API through the host, holding no credential |
-| `host_ca` | Mounts the host's CA bundle read-only over `/etc/ssl/certs/ca-certificates.crt` in the box, **and points every TLS client in the box at it** — most do not read it unless told to, and Node, which the agent is, never reads one at all. For networks that intercept TLS with their own CA. Off by default — see [what the box can reach](guide-access) |
+| `host_ca` | **Adds** the host's CA bundle to what the box trusts, and points every TLS client at it — most do not read a bundle unless told to, and Node, which the agent is, never reads one at all. Applies to the build box as well. For networks that intercept TLS with their own CA. Off by default — see [what the box can reach](guide-access) |
 
 Each field defaults to the permissive answer — an agent that cannot reach
 the model cannot work — and each is one line away from the tighter one.
@@ -236,9 +298,10 @@ $ wormhole build
 image ready: ~/.local/share/wormhole/images/8f3c…
 ```
 
-Nothing is fetched, nothing is installed. The base tarball is cached
-separately under its own digest, so a changed package list never refetches
-it and a changed grant never reinstalls anything.
+Nothing is fetched, nothing is installed. The base tarball and every
+artifact are cached separately under their own digests, so a changed
+package list never refetches them and a changed grant never reinstalls
+anything.
 
 `wormhole box` builds the same way when there is no image yet, and says so
 before it starts. An image is what a box is made of, so nothing asks you
@@ -257,12 +320,17 @@ The kept home itself survives — one per box — so history, settings, logins
 and installed toolchains carry over every time that box starts again. A
 workspace holds as many boxes as you make; see [boxes](guide-boxes).
 
-## The two caches
+## The three caches
 
 ```
-~/.local/share/wormhole/bases/<sha256 of tarball>    # extracted rootfs
-~/.local/share/wormhole/images/<sha256 of [image]>   # after packages + build
+~/.local/share/wormhole/bases/<sha256 of tarball>       # extracted rootfs
+~/.local/share/wormhole/artifacts/<sha256 of the file>  # one fetched file
+~/.local/share/wormhole/images/<sha256 of [image]>      # after packages + build
 ```
+
+Each is keyed by what it holds, so nothing shares a key with anything
+else: a changed package list never refetches the base, and two recipes
+naming the same artifact at two addresses share one copy.
 
 Editing `[image]` builds a *new* image beside the old one; the old one is
 not reclaimed, because nothing records which manifest built it.

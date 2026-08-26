@@ -15,6 +15,89 @@ true.
 
 ## Unreleased
 
+### A recipe can name a file by its digest, and wormhole fetches it for you
+
+A build used to fetch its own tools. Every one of those fetches was a TLS
+connection opened *inside* the build box, verified against the trust store
+that box happened to have — and on a network that intercepts TLS,
+Cloudflare WARP or a corporate proxy, it failed with a certificate error
+that named no cause. You could run a box on such a network and never build
+one.
+
+Now a recipe says what it needs:
+
+```toml
+[[image.artifact]]
+url = "https://static.rust-lang.org/rustup/archive/1.29.0/x86_64-unknown-linux-musl/rustup-init"
+sha256 = "9cd3fda5fd293890e36ab271af6a786ee22084b5f6c2b83fd8323cec6f0992c1"
+into = "/tmp/rustup-init"
+```
+
+Wormhole fetches it on your machine — where your resolver, your proxy and
+your trust store already work — checks the digest, and binds the file into
+the build box read-only. **The box opens no connection for it.** A network
+that intercepts TLS has nothing to intercept, and cannot substitute the
+bytes either: the digest is fixed.
+
+This is not a new idea here, it is the old one applied evenly. The base
+rootfs has always been a URL and a `sha256`, and a role has always been a
+git commit whose hash is the proof. The roles in this repository were
+already writing it by hand — every `wget` was followed by
+`sha256sum -c -`. That pair is now one declaration, on the side of the
+boundary that can be configured.
+
+It also fixed something the digest was quietly lying about. A recipe that
+said `npm install -g @anthropic-ai/claude-code` installed whatever was
+newest that day, under a digest that claimed two images were the same. The
+shipped manifests now pin the version, and install it with `--offline` —
+which is the proof rather than the optimisation: if anything still wanted
+the registry, the line would fail instead of quietly fetching.
+
+Three rules, each refused rather than worked around: `into` must be under
+`/tmp`, which is a tmpfs, so the finished image carries what the artifact
+*did* and not the artifact; the file is read-only with no execute bit,
+because bytes off the network are not something to run by accident; and an
+artifact no `build` line could use is refused, because it would put two
+byte-identical images under two digests.
+
+### `host_ca` reaches the box that builds the image
+
+`[access] host_ca` applied to the *running* box only. The box that builds
+an image is a box too, and terminates its own TLS for whatever a recipe
+cannot pin — the toolchain `rustup` fetches for itself, whatever `apk`
+resolves. So the key that exists for intercepted networks was absent from
+the one place those networks broke first.
+
+It now applies to both. In the build box the bundle is bound at
+`/run/wormhole-ca.crt`, and both paths it avoids are deliberate.
+Not `/etc/ssl/certs/ca-certificates.crt`: `apk add ca-certificates` **writes**
+that path while the build is running, so a read-only bind over it would
+break the install that needs it. And not `/tmp`, which is where artifacts
+land — a recipe naming that path as an `into` would be handed your
+certificates where its own digest promised its own bytes.
+
+Two corrections came with it. `host_ca` **adds** the host's roots to the
+image's rather than replacing them — OpenSSL reads `SSL_CERT_DIR` as well
+as the bundle and trusts the union — and the manifests that claimed the
+box then trusts "what the host trusts and no more" were saying something
+the code does not do. Wormhole deliberately leaves `SSL_CERT_DIR` alone:
+naming it would drop the image's own roots instead.
+
+### A build says what it is doing, and checks what `apk` left behind
+
+A build that died printed `exit 1` and named no command. Every step now
+announces itself first, so the last line printed is the one that failed.
+
+And after `apk add`, the build refuses an image whose CA store the
+packages left empty. Alpine's `ca-certificates` trigger runs
+`update-ca-certificates` with its output discarded and `exit 0` after it,
+so a bundle it failed to write is reported as a successful install — and
+every later `https` fetch fails with a verify error naming no cause.
+
+`wormhole gc` learned to report cached artifacts beside bases and images:
+one of this repository's own is 100 MB, and a cache nothing can see is a
+cache nobody reclaims.
+
 ### `host_ca = true` now means what its name says
 
 Mounting the host's CA bundle over the box's was only half the job, and it

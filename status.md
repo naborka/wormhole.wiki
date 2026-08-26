@@ -81,7 +81,8 @@ than quietly meaning something else.
 | `[access] dns` | The one resolver. Absent means no DNS at all |
 | `[access] network` | `"host"` (default) or `"none"`. `"none"` gives the box a network namespace of its own holding only loopback — no route off the machine to take. Not the default yet, because an agent that cannot reach the API cannot work; that flips with the broker |
 | `[access] broker` | Reach the API through the host-side broker, holding no credential |
-| `[access] host_ca` | Mounts the host's CA bundle (found per distro, symlinks resolved) read-only over `/etc/ssl/certs/ca-certificates.crt` in the box — for networks that intercept TLS. Off by default |
+| `[access] host_ca` | **Adds** the host's CA bundle (found per distro, symlinks resolved) to what the box trusts, in the running box and the build box alike — for networks that intercept TLS. Off by default |
+| `[[image.artifact]]` | `url`, `sha256`, `into`: a file fetched on the host, proved by digest, bound read-only on the build box's `/tmp`. A build that names all its fetches this way opens no TLS of its own |
 | `[runtime] rootfs` | `"copy"` (default) or `"readonly"`. `"readonly"` binds the cached image itself instead of copying it, with a tmpfs seeded from the image over `/etc` and `/var`. No per-box copy at all, so start time stops scaling with image size — and the box can no longer install a package at run time, which is the trade |
 | `[runtime] snapshot` | Reflink copy of the workspace before the box starts, and a list of what changed when it exits. Off by default: where reflink is unavailable an honest snapshot is a full copy of your tree on every start, so wormhole refuses rather than pay it silently |
 | `[limits] cpu`/`memory`/`pids` | cgroup v2 caps: `"1.5"` cores, `"512M"`, `256`. A limit that cannot be applied stops the box — a manifest that asked for a ceiling and silently got none is the failure the limit exists to prevent |

@@ -114,8 +114,9 @@ old      https://github.com/you/x at 9f8e7d6c5b4a     needs `role add` to fetch
 ```
 
 `role show` puts up the same screen `role add` asks with — grants, CA
-trust, DNS, environment, hooks, the base tarball and its digest, the
-package list and every build line — and installs nothing. It is a dry run
+trust, DNS, environment, hooks, the base tarball and its digest, every
+artifact the build is handed with its URL and digest, the package list and
+every build line — and installs nothing. It is a dry run
 for `--role`, and the only way to read an approval screen again once you
 have answered it.
 
@@ -279,11 +280,16 @@ the host, with the path in the error.
 Keep host specifics out. The tools that make that possible:
 
 - `~` in `[access] grants` expands to whoever's home is running it
-- `[access] host_ca = true` instead of granting a CA bundle path —
-  wormhole finds the host's bundle wherever its distro keeps it
-- install binaries into the image from pinned release URLs with a sha256
-  check in `[image] build`, rather than compiling against whatever the host
-  or network provides
+- `[[image.artifact]]` for everything the build installs from the network:
+  a URL and a `sha256`, fetched on *their* host and proved before their
+  build box starts. A role written this way builds on a network that
+  intercepts TLS, because its build opens no TLS connection — and it
+  installs the same bytes on every machine, which a `wget` in
+  `[image] build` could not promise
+- `[access] host_ca = true` for what a recipe cannot pin — the toolchain
+  `rustup` fetches for itself, whatever `cargo` reaches at run time —
+  instead of granting a CA bundle path; wormhole finds the host's bundle
+  wherever its distro keeps it
 - `default`-style env for the user's own keys; `fixed`-style only for
   paths inside the box
 

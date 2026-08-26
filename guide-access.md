@@ -95,17 +95,55 @@ report and having one.
 ## TLS trust and `host_ca`
 
 The image's CA store decides which TLS the box believes. On networks that
-intercept TLS with their own CA (corporate proxies), the box's fresh store
-refuses the interception certificate — correctly — and tools like `cargo`
-cannot reach their registries.
+intercept TLS with their own CA — Cloudflare WARP, a corporate proxy — the
+box's fresh store refuses the interception certificate, correctly, and
+tools like `cargo` cannot reach their registries.
+
+**The better answer is not to open the connection.** Anything a recipe can
+name by URL and digest belongs in
+[`[[image.artifact]]`](guide-manifest#imageartifact--fetched-on-the-host-proved-by-digest):
+wormhole fetches it on the host, where your trust store already works, and
+the build box reads bytes it never had to verify. A build that pins all
+its fetches has no TLS to intercept. What follows is for what is left —
+the toolchain `rustup` fetches for itself, whatever `cargo` reaches at run
+time.
 
 `[access] host_ca = true` mounts the host's CA bundle read-only over the
 box's store, at `/etc/ssl/certs/ca-certificates.crt`. Wormhole finds the
 bundle wherever the distro keeps it, resolves symlinks to the real file,
-and prints what it trusted. The box then trusts exactly what the host
-trusts — no more. The trade is the same one the host already made: the
-middlebox can read and, in principle, alter the box's TLS traffic to
-intercepted hosts.
+and prints what it trusted. The trade is the same one the host already
+made: the middlebox can read and, in principle, alter the box's TLS
+traffic to intercepted hosts.
+
+It **adds** the host's roots rather than replacing the image's. OpenSSL
+reads `SSL_CERT_DIR` — which defaults to the image's own
+`/etc/ssl/certs`, whose hash links verify on their own — as well as the
+bundle, and trusts the union. Wormhole deliberately does not set
+`SSL_CERT_DIR`: naming it would drop the image's roots instead of adding
+the host's to them.
+
+### It reaches the build box too
+
+The box that builds an image is a box like any other, and it terminates
+its own TLS for whatever the recipe did not pin. Before, `host_ca` was a
+`[access]` key that applied to the *running* box only — so on an
+intercepting network you could run a box and never build one, and the
+failure was a certificate error naming no cause.
+
+It now applies to both. In the build box the bundle is bound at
+`/run/wormhole-ca.crt`, and neither of the two paths it avoids is an
+accident:
+
+- **Not `/etc/ssl/certs/ca-certificates.crt`.** `apk add ca-certificates`
+  *writes* that path while the build is running — the file belongs to
+  `ca-certificates-bundle` — so a read-only bind over it would break the
+  install that needs it.
+- **Not `/tmp`.** That is where artifacts land, and a recipe naming
+  `into = "/tmp/wormhole-ca.crt"` would be handed your certificates where
+  its own digest promised its own bytes.
+
+`/run` is a tmpfs of wormhole's own, so the finished image does not carry
+your bundle either.
 
 ### Mounting a bundle is not the same as reading one
 

@@ -33,6 +33,21 @@ packages = ["bash", "nodejs", "npm", "git", "ca-certificates"]
 # somebody else's role.
 build = ["npm install -g @anthropic-ai/claude-code"]
 
+# Anything this build fetches for itself can be named here instead, and
+# then wormhole fetches it on the host and checks its digest before the
+# build box starts. The box opens no connection for it, so a network that
+# intercepts TLS cannot break the build — and the version stops floating
+# under a digest that says two images are the same.
+#
+# These tables belong after every plain key above: TOML reads `build` or
+# `packages` written below one of them as part of *its* table.
+#
+# [[image.artifact]]
+# url = "https://example.test/tool.tar.gz"
+# sha256 = "<64 lowercase hex characters>"
+# into = "/tmp/tool.tar.gz"   # /tmp, and nowhere else: it is a tmpfs, so
+#                             # the finished image never carries the file
+
 [agent]
 run = "claude"
 
@@ -41,11 +56,14 @@ run = "claude"
 # a host path the agent can read — add one only when you mean it.
 grants = ["~/.claude/.credentials.json"]
 dns = "1.1.1.1"
-# Trust what the host trusts. On a network that intercepts TLS with its own
-# CA — a corporate proxy, Cloudflare One — the box's fresh store rightly
-# refuses it, and this mounts the host's bundle over the box's. It also
-# points every TLS client in the box at that bundle: most do not read one
-# unless told to, and Node, which the agent is, never reads one at all.
+# Add what the host trusts to what the box trusts. On a network that
+# intercepts TLS with its own CA — Cloudflare WARP, a corporate proxy — a
+# fresh store rightly refuses it. This mounts the host's bundle and points
+# every TLS client at it: most do not read one unless told to, and Node,
+# which the agent is, never reads one at all. The build box gets it too.
+#
+# Adds rather than replaces: the image's own roots keep working. What the
+# recipe can pin belongs in `[[image.artifact]]`, which needs no trust.
 host_ca = true
 
 [env.TERM]
