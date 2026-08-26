@@ -13,6 +13,7 @@ wormhole box                 # later: back to that same box
 wormhole box --new           # another box, its own home, beside the first
 wormhole ps --all            # every box this host keeps
 wormhole box --id a3f9c1e40b2d   # that exact box, whenever
+wormhole stop a3f9c1e40b2d       # end a running box, from anywhere
 ```
 
 ## Ids
@@ -46,6 +47,23 @@ $ wormhole box --new        # box: 7d2e04ab91ff (new)
 The role is part of the match. A box's home carries that role's toolchain
 and persona, so a `rust` run never resumes a `java` box —
 that would be the wrong home wearing the name of continuity.
+
+What is matched is *where the role comes from* — the directory a local one
+lives in, the repository a fetched one came from — and never the spelling
+you used. `--role alphaca` and `--role ./roles/alphaca` are one role and
+one box, and re-pinning a fetched role to a newer commit keeps the box you
+were working in. See [roles](guide-roles).
+
+## Stopping one
+
+```sh
+wormhole stop <id>
+```
+
+Ends the box's PID 1; its own `wormhole box` sees that and cleans up. `d`
+in the [panel](#from-the-panel) does the same to the row the cursor is on, and
+says so — on a box that is not running it says that instead, rather than
+redrawing an unchanged screen.
 
 ## What each box keeps to itself
 
@@ -123,6 +141,11 @@ Enter does the one thing that row allows — join a box that is running,
 start one that is not. `n` makes another box here, `d` stops a running
 one, `q` quits.
 
+A key the panel understands but cannot act on where the cursor is says so
+under the hints, and the next key clears it. `d` on a box that is not
+running is that case: it kills nothing, and it tells you rather than
+redrawing a screen that looks unchanged.
+
 Resuming from the panel starts the box in **its own** workspace, not
 wherever the panel was opened.
 
@@ -137,6 +160,11 @@ Homes kept before boxes had ids are adopted, not orphaned: an old home is
 already named `<workspace>-<twelve hex>`, and that hex is read as the id
 of its workspace's first box. History, logins and installed toolchains
 carry over with nothing to do.
+
+The same holds for homes kept before a role had an identity. Such a record
+carries only the reference somebody typed at the time, so it is matched on
+that, exactly as it used to be; the first start under this wormhole writes
+the identity into it and it behaves like any other from then on.
 
 ## Reclaiming
 

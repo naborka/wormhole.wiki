@@ -29,8 +29,71 @@ A transport is checked first, because every remote form also contains a
 `/` and the path rule would otherwise swallow it. Anything with no
 transport and a `/` is a path; anything else is an installed name.
 
+A bare word is **never** read as a directory in the folder you are in. If
+one of that name is sitting there, the refusal says so and gives you both
+commands:
+
+```
+$ wormhole box --role alphaca
+wormhole: no role alphaca in ~/.config/wormhole/roles
+  there is a role at ./alphaca — start it with `--role ./alphaca`,
+  or name it with `wormhole role add ./alphaca`
+```
+
 An explicit `--role` beats the workspace's own `wormhole.toml`: the flag
 is you speaking, the file is a default.
+
+### Three ways to name one role, not three roles
+
+Which of the three you type changes nothing about *which box you get*. A
+role is identified by where it comes from — the directory a local one
+lives in, the repository a fetched one came from — so all of these resume
+the same box, with the same home, history and toolchain:
+
+```sh
+wormhole box --role alphaca          # installed by that name
+wormhole box --role ./roles/alphaca  # the same directory, spelled out
+wormhole box --role ~/work/alphaca   # the same directory again
+```
+
+The commit is which *version* of a fetched role you are on, not which role
+it is, so re-pinning to a newer commit keeps the box you were working in
+rather than starting a stranger.
+
+Two different roles stay two boxes. That is the whole reason a role is
+part of a box's identity: a box's home carries that role's toolchain and
+persona, and resuming across roles would be the wrong home wearing the
+name of continuity.
+
+## Managing what is installed
+
+```sh
+wormhole role add <dir|ref>  [--as <name>]   # install one, from either kind of source
+wormhole role list                           # what is installed, where it points, whether it can start
+wormhole role show <name|dir>                # the whole recipe, without installing
+wormhole role remove <name>                  # take the name back
+```
+
+`role list` is the only way to see what is installed without opening the
+panel:
+
+```
+$ wormhole role list
+NAME     FROM                                        STATE
+alphaca  /home/me/work/alphaca                       ready
+java     https://github.com/you/role at 1b2c3d4e5f60  ready
+old      https://github.com/you/x at 9f8e7d6c5b4a     needs `role add` to fetch
+```
+
+`role show` puts up the same screen `role add` asks with — grants, CA
+trust, DNS, environment, hooks, the base tarball and its digest, the
+package list and every build line — and installs nothing. It is a dry run
+for `--role`, and the only way to read an approval screen again once you
+have answered it.
+
+`role remove` unlinks the name and never follows it: removing a local role
+you installed takes the name back and leaves the directory you work in
+exactly where it was.
 
 ## From a git repository
 
@@ -57,10 +120,10 @@ wormhole prints the old commit and the new one, shows the fresh recipe,
 and asks again — a re-pin is where a role's grants and build shell can
 change under a name you already trust.
 
-To remove one, delete its directory:
+To remove one:
 
 ```sh
-rm -r ~/.config/wormhole/roles/your-role
+wormhole role remove your-role
 ```
 
 ### The commit is the pin, and there is no other kind
@@ -138,19 +201,22 @@ wormhole box --role ~/work/my-role
 Edits to that directory take effect on the next start — there is no copy
 and no cache of the files, so the directory is always what runs.
 
-**Installed by name.** Give it a name by putting it under
-`~/.config/wormhole/roles/`. A symlink is usually what you want, because
-the role stays where you edit it:
+**Installed by name.** Give it a name once and type the name after that:
 
 ```sh
-mkdir -p ~/.config/wormhole/roles
-ln -s "$(pwd)/roles/alphaca" ~/.config/wormhole/roles/alphaca
-
+wormhole role add ./roles/alphaca
 wormhole box --role alphaca
 ```
 
-Copying the directory there instead works too; the only difference is
-whether editing the original still changes the role.
+`role add` on a directory links it rather than copying it, so the
+directory you edit stays the role — a copy would leave the name quietly
+running whatever the recipe said on the day you installed it. The name
+defaults to the directory's; `--as <name>` overrides it.
+
+Nothing is fetched and nothing is approved. There is no commit here to
+approve, and a directory can change a second after any answer, so a gate
+would be a promise wormhole cannot keep. `role add` prints the recipe
+instead, and `wormhole role show` prints it again whenever you want it.
 
 Either way, the first start builds the role's image. `wormhole build
 --role alphaca` does the same thing ahead of time, if you would rather
@@ -159,13 +225,12 @@ wait for it then than at the start of a session.
 An installed role shows up in the panel (`wormhole`, then `n`) alongside
 the workspace's own manifest, with the full permission preview before
 anything starts. A `--role ./path` does not — it was never installed, and
-nothing knows to look there.
+nothing knows to look there. One `role add` is what puts it on that list.
 
-A role is also part of a box's identity. A bare `wormhole box --role X`
-resumes a box that was started from role `X` and never one from another
-role: a box's home carries that role's toolchain and persona, so resuming
-across roles would be the wrong home wearing the name of continuity. See
-[boxes](guide-boxes).
+A role is also part of a box's identity, and it is *where the role comes
+from* that counts, never how you spelled it. See
+[three ways to name one role](#three-ways-to-name-one-role-not-three-roles)
+above, and [boxes](guide-boxes).
 
 ## How a role's files reach the box
 

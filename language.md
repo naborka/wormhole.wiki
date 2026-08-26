@@ -38,8 +38,12 @@ One terminal attached to a box. The launch holds the first; `wormhole attach` op
 _Avoid_: tab, instance, agent run
 
 **Role**:
-A directory holding a manifest and whatever that manifest names — an instructions file, a preflight hook — that is not tied to one workspace. Named by path, by installed name, or by pinned commit.
+A directory holding a manifest and whatever that manifest names — an instructions file, a preflight hook — that is not tied to one workspace. Reached by path, by installed name, or by pinned commit; those are three ways to *reach* one role, never three roles.
 _Avoid_: profile, template, persona (a persona is a file a role ships, not the role)
+
+**Source**:
+Where a role comes from, and therefore which role it is: the canonical directory of one on this machine, the repository URL of one that was fetched. What a box records, and what decides whether two starts mean one box. Not the commit — that is which *version* — and not the name, which is one of several spellings.
+_Avoid_: origin, identity, ref (a ref is what the user types)
 
 **Boundary**:
 The namespaces a box runs behind: user, mount, UTS and PID always, plus a network namespace with no route out of the machine when `network = "none"`. No daemon, no root, no Docker.

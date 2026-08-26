@@ -37,12 +37,16 @@ and it does not.
 
 ```toml
 [image]
-base = "https://dl-cdn.alpinelinux.org/alpine/v3.22/releases/x86_64/alpine-minirootfs-3.22.2-x86_64.tar.gz"
-base_sha256 = "412454ed98025ad9cd910d13f3d448b184e81502baa83180e89f98d0f13674be"
+base = "https://example.invalid/rootfs.tar.gz"
+base_sha256 = "<64 lowercase hex>"
 package_sources = ["http://dl-cdn.alpinelinux.org/alpine/v3.22/main"]
 packages = ["bash", "nodejs", "npm", "git", "ca-certificates"]
 build = ["npm install -g @anthropic-ai/claude-code"]
 ```
+
+For a real base and a real digest, run `wormhole init` — the
+[quickstart](guide-quickstart) prints what it writes. A URL and a digest are
+kept in one place in this repository so they cannot go stale in four.
 
 | Key | Meaning |
 |---|---|

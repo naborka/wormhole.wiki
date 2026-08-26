@@ -15,6 +15,100 @@ true.
 
 ## Unreleased
 
+### `d` in the panel says what it did, and what it could not do
+
+Pressing `d` on a box that was not running drew the panel again and said
+nothing — exactly what the panel does for a key it has never heard of.
+Most rows in a panel are idle, so `d` read as broken.
+
+It now says so, under the hints, until the next key. Pressing `d` on a box
+that *is* running says that too: the kill lands when the kernel gets to
+it, so without a word the row could still read `running` on the next
+redraw and look like nothing had happened. A stop that fails now says why
+on the panel instead of being swallowed.
+
+### `wormhole stop <id>`
+
+Stopping a box used to need the panel — one key press, in a screen you had
+to be sitting at. A box outlives the terminal that started it, so ending
+one now takes the same id everything else does:
+
+```sh
+wormhole stop a3f9c1e40b2d
+```
+
+### One role is one box, however you spell it
+
+`--role alphaca` and `--role ./roles/alphaca` name one directory. They used
+to give you two boxes, with two homes, and the second could not see the
+first's history, logins or installed toolchain. Nothing said so.
+
+A role is now identified by **where it comes from** — the canonical
+directory of a local one, the repository URL of a fetched one — and that
+is what decides which box a start resumes. Every spelling of one role is
+one box. Re-pinning a fetched role to a newer commit keeps the box you
+were working in, which is what installing it under a name already did.
+
+Homes kept before this are matched on the reference they recorded, exactly
+as they used to be, so nothing is orphaned; the first start under this
+version writes the identity in.
+
+### Roles you wrote get a name from one command
+
+Naming a local role meant `mkdir -p` and `ln -s` into wormhole's own
+config directory, because `role add` read its argument as a repository
+before anything else and asked a directory for a commit.
+
+```sh
+wormhole role add ./roles/alphaca
+wormhole role list
+wormhole role show alphaca
+wormhole role remove alphaca
+```
+
+`add` links the directory rather than copying it, so the folder you edit
+stays the role. Nothing is fetched and nothing is approved: there is no
+commit here to approve, and a directory can change a second after any
+answer, so a gate would be a promise wormhole cannot keep. It prints the
+recipe instead — and `role show` prints it again whenever you want it,
+which is also the only way to read an approval screen after answering it.
+
+`role remove` replaces the `rm -r` the handbook used to give. It unlinks
+the name and never follows it, so taking a name back leaves the directory
+you work in where it was.
+
+### A bare name that misses looks next door
+
+A word with no `/` is never read as a directory. If a role of that name is
+sitting in the folder you are in, the refusal now says so:
+
+```
+$ wormhole box --role alphaca
+wormhole: no role alphaca in ~/.config/wormhole/roles
+  there is a role at ./alphaca — start it with `--role ./alphaca`,
+  or name it with `wormhole role add ./alphaca`
+```
+
+One rule about what may name a role is also now checked where roles are
+listed, not only where they are written: a directory placed under the
+roles folder by hand, under a name `role add` would have refused, is no
+longer offered.
+
+### `wormhole init`
+
+The first wall was before anything interesting: step one of the quickstart
+was "write a manifest", and the smallest one it printed carried a rootfs
+URL and its sixty-four hex characters to source by hand.
+
+```sh
+wormhole init
+```
+
+writes a working one — Alpine, Node, Claude Code, your credential and
+nothing else of your host. It never writes over a manifest already there.
+There is one starter recipe, in `templates/wormhole.toml`, and the
+handbook prints that file rather than a copy of it.
+
 ### Roles can live in a repository of their own
 
 `wormhole role add github:you/some-role@<commit sha>` installs a role that

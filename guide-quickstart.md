@@ -2,13 +2,25 @@
 
 ## 1. Write a manifest
 
-`wormhole.toml` in your workspace root is the whole recipe. A minimal one
-that runs Claude Code:
+```sh
+wormhole init
+```
+
+`wormhole.toml` in your workspace root is the whole recipe: the image, the
+agent, and everything the box may reach. `init` writes a working one —
+Alpine, Node, Claude Code, your credential and nothing else of your host:
 
 ```toml
+# Written by `wormhole init`. The whole recipe for this workspace's box.
+#
+# Every key is explained in the manifest reference:
+# https://naborka.github.io/wormhole/guide/manifest.html
+
 version = 1
 
 [image]
+# The rootfs this box is built from, verified against its digest before
+# anything is extracted. Change either and the next start rebuilds.
 base = "https://dl-cdn.alpinelinux.org/alpine/v3.22/releases/x86_64/alpine-minirootfs-3.22.2-x86_64.tar.gz"
 base_sha256 = "412454ed98025ad9cd910d13f3d448b184e81502baa83180e89f98d0f13674be"
 package_sources = [
@@ -16,24 +28,31 @@ package_sources = [
   "http://dl-cdn.alpinelinux.org/alpine/v3.22/community",
 ]
 packages = ["bash", "nodejs", "npm", "git", "ca-certificates"]
+# Arbitrary shell, run on your machine while the image is built. This is
+# the part `wormhole role show` puts in front of you before you trust
+# somebody else's role.
 build = ["npm install -g @anthropic-ai/claude-code"]
 
 [agent]
 run = "claude"
 
 [access]
+# Baseline is empty: this workspace and nothing else. Every grant here is
+# a host path the agent can read — add one only when you mean it.
 grants = ["~/.claude/.credentials.json"]
 dns = "1.1.1.1"
 
-[env.SHELL]
-fixed = "/bin/bash"
-
 [env.TERM]
 default = "xterm-256color"
+
+[env.SHELL]
+fixed = "/bin/bash"
 ```
 
-See [the manifest reference](guide-manifest) for every key, and
-[what the box can reach](guide-access) before adding grants.
+Every key is in [the manifest reference](guide-manifest). Read
+[what the box can reach](guide-access) before you add a grant.
+
+`init` never writes over a manifest that is already there.
 
 ## 2. Build the image (optional)
 
@@ -74,6 +93,7 @@ wormhole ps --all         # every box this host keeps, running or idle
 wormhole usage            # the account's usage windows, with resets
 wormhole attach <id>      # second terminal into a running box (its agent)
 wormhole attach <id> -- sh
+wormhole stop <id>        # end a running box from anywhere
 wormhole gc               # what the data home holds, and what can go
 ```
 
@@ -102,10 +122,18 @@ wormhole
 
 A live list of every box, running and idle, most recently used first.
 `Enter` does the one thing that row allows — join a running box's agent,
-or start an idle one again in its own workspace. `d` stops a running box.
-`n` makes another box here: it lists every launchable source (the
-workspace's manifest and each installed [role](guide-roles)) and shows a full
-preview of what the box will see before anything starts. `q` quits.
+or start an idle one again in its own workspace. `d` stops a running box,
+and says so under the hints; on a box that is not running it says that
+instead of doing nothing. `n` makes another box here: it lists every
+launchable source (the workspace's manifest and each installed
+[role](guide-roles)) and shows a full preview of what the box will see before
+anything starts. `q` quits.
+
+The same stop, from anywhere and without the panel:
+
+```sh
+wormhole stop <id>
+```
 
 ## 5. Reclaiming disk
 

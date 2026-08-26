@@ -22,6 +22,7 @@ It is built on user, mount, UTS and PID namespaces — no daemon, no root,
 no Docker. One Rust binary.
 
 ```sh
+wormhole init    # once: a working manifest in this workspace
 wormhole build   # optional: fetch rootfs, verify sha256, install — once
 wormhole box     # every time: the agent, in a fresh copy of that image
                  # (and it builds the image first if nothing has)
@@ -40,7 +41,9 @@ The rest of the commands:
 | `wormhole doctor` | nine host probes and a plain verdict — run this first |
 | `wormhole ps [--all]` / `attach` | what is running or kept, and a second terminal into it |
 | `wormhole usage` | what is left of the account's usage windows |
-| `wormhole role add <url>@<sha>` | install a role from a git repository, pinned to a commit |
+| `wormhole stop <id>` | end a running box, from anywhere |
+| `wormhole role add <dir\|url@sha>` | install a role from a directory or a pinned commit |
+| `wormhole role list\|show\|remove` | what is installed, the whole recipe, and taking a name back |
 | `wormhole broker` | the host-side proxy that holds the credential |
 | `wormhole gc` | what the data home holds, and what of it can go |
 
