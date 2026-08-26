@@ -43,6 +43,34 @@ wormhole: no role alphaca in ~/.config/wormhole/roles
 An explicit `--role` beats the workspace's own `wormhole.toml`: the flag
 is you speaking, the file is a default.
 
+## A workspace that names its role
+
+A project can say which role it uses, in one line, and then nobody types
+`--role` at all:
+
+```toml
+# wormhole.toml — the whole file
+version = 1
+role = "github:you/alphaca-java@<40 hex characters>"
+```
+
+```sh
+wormhole box     # that role, for you and for everyone who clones this
+```
+
+The pin lives in version control and moves in a pull request, rather than
+in whichever shell history happens to be right.
+
+**Not inheritance.** `role` names the recipe *instead of* carrying one. A
+manifest with `role` and `[image]` together is refused, not merged —
+merging is where a key like this turns into an override system nobody can
+predict.
+
+**A launch still fetches nothing and asks nobody.** A fresh clone whose
+manifest names a pin this host has not approved refuses and names the
+`wormhole role add` that fixes it, exactly as typing that ref at `--role`
+does. Cloning a repository causes nothing to be fetched and nothing to run.
+
 ### Three ways to name one role, not three roles
 
 Which of the three you type changes nothing about *which box you get*. A

@@ -25,6 +25,8 @@ One name per thing, and the names this project avoids. The documents, the code a
 The directory wormhole was invoked in, identified by its absolute path. The only host directory a box writes.
 _Avoid_: project, repo, working directory
 
+_Kept despite a collision._ Cargo, Terraform CLI, HCP Terraform and VS Code all call something else a workspace, and this repository is itself a Cargo workspace — so inside this tree the word means two things. It stays because it is the right English word for the directory you work in, and because the alternative is Terraform's: it renamed `env` to `workspace` to escape one collision, landed in a worse one, and has been explaining the difference ever since. Where the ambiguity could bite — a document that talks about both — say "Cargo workspace" for the other one.
+
 **Manifest**:
 The `wormhole.toml` that is the whole recipe for a box — image, agent, access, environment. A workspace has one; so does a role.
 _Avoid_: config, settings, profile
@@ -44,6 +46,10 @@ _Avoid_: profile, template, persona (a persona is a file a role ships, not the r
 **Source**:
 Where a role comes from, and therefore which role it is: the canonical directory of one on this machine, the repository URL of one that was fetched. What a box records, and what decides whether two starts mean one box. Not the commit — that is which *version* — and not the name, which is one of several spellings.
 _Avoid_: origin, identity, ref (a ref is what the user types)
+
+**Alias**:
+A name you gave something that already has an identity of its own — a box, which has an id; a role, which has a source. Yours, local to this machine, and changeable at any time; the identity under it is none of those. `wormhole box --as api` sets a box's, `wormhole role add <dir> --as java` sets a role's. An alias never looks like the identity it stands in for: a box's may not be twelve hex characters, because that is what an id is.
+_Avoid_: name (a manifest has one of those, and several boxes share it), label, tag, handle
 
 **Boundary**:
 The namespaces a box runs behind: user, mount, UTS and PID always, plus a network namespace with no route out of the machine when `network = "none"`. No daemon, no root, no Docker.

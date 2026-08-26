@@ -29,6 +29,21 @@ table, so `version` and `name` belong above the first `[table]`. No two
 tables share a key spelling, so a misplaced line lands on a field that
 does not exist and is refused by name.
 
+### `role` — a manifest that carries no recipe
+
+A workspace can hand its box to a [role](guide-roles) instead of describing
+one, in which case that line is the whole file:
+
+```toml
+version = 1
+role = "github:you/alphaca-java@<40 hex characters>"
+```
+
+`role` names the recipe *instead of* carrying one, so it may not appear
+beside `[image]` — both together is refused rather than merged. An
+explicit `--role` still beats it: the flag is you speaking, the file is a
+default.
+
 ## `[image]` — what gets built
 
 The digest of this table, and nothing else, names the built image. Change
@@ -90,7 +105,7 @@ host_ca = false
 | `dns` | The one resolver the box may use. Absent means no DNS at all |
 | `network` | `"host"` (default) or `"none"` — see below |
 | `broker` | `false` (default) or `true` — reach the API through the host, holding no credential |
-| `host_ca` | Mounts the host's CA bundle read-only over `/etc/ssl/certs/ca-certificates.crt` in the box. For networks that intercept TLS with their own CA. Off by default — see [what the box can reach](guide-access) |
+| `host_ca` | Mounts the host's CA bundle read-only over `/etc/ssl/certs/ca-certificates.crt` in the box, **and points every TLS client in the box at it** — most do not read it unless told to, and Node, which the agent is, never reads one at all. For networks that intercept TLS with their own CA. Off by default — see [what the box can reach](guide-access) |
 
 Each field defaults to the permissive answer — an agent that cannot reach
 the model cannot work — and each is one line away from the tighter one.

@@ -12,7 +12,8 @@ wormhole box                 # first time here: makes a box
 wormhole box                 # later: back to that same box
 wormhole box --new           # another box, its own home, beside the first
 wormhole ps --all            # every box this host keeps
-wormhole box --id a3f9c1e40b2d   # that exact box, whenever
+wormhole box --new --as api      # another box, called `api`
+wormhole box --id a3f9c1e40b2d   # that exact box, whenever (or `--id api`)
 wormhole stop a3f9c1e40b2d       # end a running box, from anywhere
 ```
 
@@ -20,15 +21,49 @@ wormhole stop a3f9c1e40b2d       # end a running box, from anywhere
 
 Every box has a twelve-character id, assigned when it is made and fixed
 for as long as it exists. It is the one name wormhole uses: `ps` prints
-it, `attach` takes it, `--id` takes it.
+it, `attach` takes it, `--id` takes it. A box can also be given a name to
+type instead — see [Names](#names).
 
 ```
 $ wormhole ps --all
-ID            NAME     STATE         ROLE     AGENT   LAST USED  WORKSPACE
-a3f9c1e40b2d  Alphaca  running 8213  alphaca  claude  2m         /home/me/proj
-7d2e04ab91ff  Alphaca  idle          alphaca  claude  3h12m      /home/me/proj
-c518bb0d7a34  -        idle          -        claude  2d1h       /home/me/notes
+ID            NAME     ALIAS  STATE         ROLE     AGENT   LAST USED  WORKSPACE
+a3f9c1e40b2d  Alphaca  api    running 8213  alphaca  claude  2m         /home/me/proj
+7d2e04ab91ff  Alphaca  -      idle          alphaca  claude  3h12m      /home/me/proj
+c518bb0d7a34  -        -      idle          -        claude  2d1h       /home/me/notes
 ```
+
+## Names
+
+An id is derived and cannot be chosen. Give a box a name and type that
+instead:
+
+```sh
+wormhole box --new --as api
+wormhole box --new --as web
+
+wormhole attach api
+wormhole stop web
+wormhole box --id api        # back into it later
+```
+
+Everything that takes a box takes both forms — the id `ps` prints, or the
+name you gave it. Which one you typed comes from the string itself: twelve
+hex characters is always an id, which is why a name may never be twelve hex
+characters.
+
+`--as` on a box that already has a name renames it; leaving it off keeps
+the name it had. A name belongs to one box in one workspace, so a name
+already taken here is refused rather than silently moved.
+
+```
+$ wormhole ps --all
+ID            NAME     ALIAS  STATE         ROLE     AGENT   LAST USED  WORKSPACE
+a3f9c1e40b2d  Alphaca  api    running 8213  alphaca  claude  2m         /home/me/proj
+7d2e04ab91ff  Alphaca  web    idle          alphaca  claude  3h12m      /home/me/proj
+```
+
+`NAME` is what the manifest calls the box and several boxes share it;
+`ALIAS` is the one that names exactly one.
 
 ## What a bare `wormhole box` does
 
@@ -89,25 +124,44 @@ it bites:
 
 - **Uncommitted edits.** Last write wins, silently. Neither agent can see
   that the other overwrote it.
-- **The git index.** `.git/index` is shared. Past the `index.lock`
-  collisions, one agent's `git commit -a` sweeps in the other's
-  half-finished files and commits them.
+- **The git index.** `.git/index` is shared *when both boxes work the same
+  tree*. Past the `index.lock` collisions, one agent's `git commit -a`
+  sweeps in the other's half-finished files and commits them. A worktree
+  each ends this — see below.
 - **Build directories.** `target/`, `build/` and the like are fine: cargo
   and gradle take file locks, so builds queue instead of corrupting each
   other. Slower, not broken.
 
-If you want the parallelism without the sharing, give each box its own
-clone:
+If you want the parallelism without the sharing, give each box a tree of
+its own. A `git worktree` **inside the workspace** is the cheapest way,
+and it is what several boxes in one folder are for:
+
+```sh
+git worktree add wt/feature-a
+git worktree add wt/feature-b
+
+wormhole box --new     # point one box at wt/feature-a
+wormhole box --new     # and another at wt/feature-b
+```
+
+Each worktree has its own index, its own `HEAD` and its own branch, so
+two agents stop sharing `.git/index` entirely — while still sharing one
+object store, which a clone would duplicate.
+
+**Where the worktree lives is the whole question.** A worktree's `.git` is
+a line of text — `gitdir: /abs/path/to/main/.git/worktrees/<name>` — and
+the box sees only the workspace you started it in. Created *inside* the
+workspace, that path is inside the mount and every git command works.
+Created *outside* it, the path is not there and git answers `fatal: not a
+git repository`.
+
+A clone works too, and is what you want when the trees should share
+nothing at all:
 
 ```sh
 git clone git@github.com:you/proj.git ~/work/proj-b
 cd ~/work/proj-b && wormhole box
 ```
-
-A `git worktree` will not do. Its `.git` is a line of text pointing back
-into the main checkout, and the box sees only the workspace you started
-it in — so inside, every git command answers `fatal: not a git
-repository`. A clone carries its own `.git` and works.
 
 ## Only starting the same box twice is refused
 

@@ -15,6 +15,84 @@ true.
 
 ## Unreleased
 
+### `host_ca = true` now means what its name says
+
+Mounting the host's CA bundle over the box's was only half the job, and it
+was the half that did not matter for the agent. Node ships a snapshot of
+the Mozilla root store fixed at its release and never reads a bundle off
+the filesystem at all — so on a network that intercepts TLS with its own
+CA (a corporate proxy, Cloudflare One), Claude Code went on refusing to
+connect while `host_ca = true` sat in the manifest looking like it had
+done something.
+
+It now also points every TLS client in the box at the bundle it mounted:
+`NODE_EXTRA_CA_CERTS`, `GIT_SSL_CAINFO`, `CARGO_HTTP_CAINFO`,
+`SSL_CERT_FILE`, `CURL_CA_BUNDLE`, `REQUESTS_CA_BUNDLE`. There is no single
+variable that covers them — git ignores `SSL_CERT_FILE` *and*
+`CURL_CA_BUNDLE`, because libcurl reads no environment at all — so all of
+them are set, at one path, from one declaration. A manifest that declares
+one of those itself means it and wins.
+
+This cannot help with a CA your host's *merged* bundle does not carry.
+`sudo update-ca-certificates` is what puts one there;
+[what the box can reach](guide-access) says how to check.
+
+### A workspace can name its role
+
+A project either wrote out a whole recipe or everyone working on it typed
+`--role X` by hand, every time, correctly, forever. There was no third
+option. Now there is, and it is one line:
+
+```toml
+version = 1
+role = "github:you/alphaca-java@<40 hex characters>"
+```
+
+`wormhole box` — nothing else — then starts that role, for you and for
+everyone who clones the repository. The pin lives in version control and
+moves in a pull request rather than in somebody's shell history.
+
+It is not inheritance: `role` names the recipe *instead of* carrying one,
+and a manifest holding both is refused rather than merged. A launch still
+fetches nothing and asks nobody, so a fresh clone naming a pin you have not
+approved refuses and names the `role add` that fixes it.
+
+### Boxes can have names
+
+An id is twelve hex characters, derived and unmemorable. Now a box can be
+called something:
+
+```sh
+wormhole box --new --as api
+wormhole attach api
+wormhole stop api
+```
+
+Everything that takes a box takes both forms. Which one you typed comes
+from the string itself, which is why a name may never be twelve hex
+characters — that is what an id is, and one string cannot mean two boxes.
+`wormhole ps` shows the name in a new `ALIAS` column, beside the `NAME` the
+manifest gives, because several boxes share the latter and only the former
+names exactly one.
+
+### A `git worktree` does work, if it is inside the workspace
+
+The handbook said a worktree "will not do", because its `.git` is a line of
+text pointing back into the main checkout and the box sees only the
+workspace it was started in.
+
+That is right about a worktree kept *outside* the workspace and wrong about
+one kept inside it. Inside, the path that line names is inside the mount,
+and every git command works. It is also the better answer to the problem
+that section raises — two boxes sharing one `.git/index` — because each
+worktree has its own index, its own `HEAD` and its own branch, while one
+object store is still shared where a clone would copy it.
+
+```sh
+git worktree add wt/feature-a
+git worktree add wt/feature-b
+```
+
 ### `d` in the panel says what it did, and what it could not do
 
 Pressing `d` on a box that was not running drew the panel again and said

@@ -41,6 +41,12 @@ run = "claude"
 # a host path the agent can read — add one only when you mean it.
 grants = ["~/.claude/.credentials.json"]
 dns = "1.1.1.1"
+# Trust what the host trusts. On a network that intercepts TLS with its own
+# CA — a corporate proxy, Cloudflare One — the box's fresh store rightly
+# refuses it, and this mounts the host's bundle over the box's. It also
+# points every TLS client in the box at that bundle: most do not read one
+# unless told to, and Node, which the agent is, never reads one at all.
+host_ca = true
 
 [env.TERM]
 default = "xterm-256color"
@@ -87,18 +93,19 @@ whatever it installed. A folder holds as many boxes as you make — see
 ```sh
 wormhole box -- sh        # your command instead of the agent
 wormhole box --new        # another box here, its own home
-wormhole box --id <id>    # that exact box, whenever
+wormhole box --new --as <name>  # another box, under a name you pick
+wormhole box --id <id|name>     # that exact box, whenever
 wormhole ps               # running boxes
 wormhole ps --all         # every box this host keeps, running or idle
 wormhole usage            # the account's usage windows, with resets
-wormhole attach <id>      # second terminal into a running box (its agent)
+wormhole attach <id|name> # second terminal into a running box (its agent)
 wormhole attach <id> -- sh
-wormhole stop <id>        # end a running box from anywhere
+wormhole stop <id|name>   # end a running box from anywhere
 wormhole gc               # what the data home holds, and what can go
 ```
 
-`<id>` is always the twelve-character ID that `wormhole ps` prints. One
-name for a box, everywhere.
+`<id>` is the twelve-character ID `wormhole ps` prints; `<name>` is what
+you called the box with `--as`. Every command takes either.
 
 While you talk to the agent, Claude Code's status bar shows what is left
 of the account's usage windows — the session window, the weekly one, and
@@ -132,7 +139,7 @@ anything starts. `q` quits.
 The same stop, from anywhere and without the panel:
 
 ```sh
-wormhole stop <id>
+wormhole stop <id|name>
 ```
 
 ## 5. Reclaiming disk

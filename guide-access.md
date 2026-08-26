@@ -100,11 +100,63 @@ refuses the interception certificate — correctly — and tools like `cargo`
 cannot reach their registries.
 
 `[access] host_ca = true` mounts the host's CA bundle read-only over the
-box's store. Wormhole finds the bundle wherever the distro keeps it,
-resolves symlinks to the real file, and prints what it trusted. The box
-then trusts exactly what the host trusts — no more. The trade is the same
-one the host already made: the middlebox can read and, in principle,
-alter the box's TLS traffic to intercepted hosts.
+box's store, at `/etc/ssl/certs/ca-certificates.crt`. Wormhole finds the
+bundle wherever the distro keeps it, resolves symlinks to the real file,
+and prints what it trusted. The box then trusts exactly what the host
+trusts — no more. The trade is the same one the host already made: the
+middlebox can read and, in principle, alter the box's TLS traffic to
+intercepted hosts.
+
+### Mounting a bundle is not the same as reading one
+
+Most TLS clients do not consult that path unless they are told to, and
+several ignore the variable everyone reaches for first. Measured on the
+image wormhole ships:
+
+| Client | Reads the mounted bundle on its own? | What it does read |
+|---|---|---|
+| Node — **and so the agent** | no, ever | `NODE_EXTRA_CA_CERTS` |
+| git | no | `GIT_SSL_CAINFO`, `http.sslCAInfo` |
+| cargo | no | `CARGO_HTTP_CAINFO` |
+| Python `requests` | no (it uses certifi) | `REQUESTS_CA_BUNDLE` |
+| OpenSSL, Go, `rustls-native-certs` | yes | `SSL_CERT_FILE` also works |
+
+Node ships a snapshot of the Mozilla store fixed at its release, and never
+looks at the filesystem — so installing a CA on your host is invisible to
+it. `SSL_CERT_FILE` does not reach it, and does not reach git either: git
+sets libcurl's CA path only from its own variables, and libcurl reads no
+environment at all.
+
+So `host_ca = true` sets all of those for you, pointed at the bundle it
+mounted. One declaration, one path, every client. A manifest that declares
+one of those variables itself means it and wins:
+
+```toml
+[access]
+host_ca = true
+
+[env.NODE_EXTRA_CA_CERTS]
+fixed = "/some/other/bundle.pem"    # this wins over the mounted one
+```
+
+### If the host bundle does not have the CA either
+
+Nothing in the box can trust a certificate the host's *merged* bundle does
+not carry. A client that writes its root somewhere else — Cloudflare's
+writes `/usr/local/share/ca-certificates/managed-warp.crt`, and only when
+"Install CA to system certificate store" is enabled — needs the merge to
+have been run:
+
+```sh
+sudo update-ca-certificates          # Debian, Ubuntu, Alpine
+sudo update-ca-trust extract         # Fedora, RHEL
+```
+
+Check what actually made it in:
+
+```sh
+grep -c CERTIFICATE /etc/ssl/certs/ca-certificates.crt
+```
 
 ## What a credential grant really carries
 
