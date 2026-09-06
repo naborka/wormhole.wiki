@@ -8,7 +8,9 @@ wormhole init
 
 `wormhole.toml` in your workspace root is the whole recipe: the image, the
 agent, and everything the box may reach. `init` writes a working one —
-Alpine, Node, Claude Code, your credential and nothing else of your host:
+Alpine, Node, Claude Code, no route off the machine, and no credential of
+yours anywhere in the box: the agent reaches the model API through the
+host-side [broker](guide-broker):
 
 ```toml
 # Written by `wormhole init`. The whole recipe for this workspace's box.
@@ -52,10 +54,17 @@ build = ["npm install -g @anthropic-ai/claude-code"]
 run = "claude"
 
 [access]
-# Baseline is empty: this workspace and nothing else. Every grant here is
-# a host path the agent can read — add one only when you mean it.
-grants = ["~/.claude/.credentials.json"]
+# Baseline is empty: this workspace and nothing else. The defaults hold
+# the line — no route off the machine, and the model API reached through
+# the host-side broker, so no credential ever enters the box. A grant is
+# a host path the agent can read; add one only when you mean it.
+# grants = ["~/some/path"]
+# The resolver serves the build box's own fetches (npm above); the
+# running box has no route to one and needs none.
 dns = "1.1.1.1"
+# Hosts the running box may reach over HTTPS through the broker. Exact
+# names or one-level wildcards; empty means nothing is reachable.
+# egress = ["crates.io", "static.crates.io"]
 # Add what the host trusts to what the box trusts. On a network that
 # intercepts TLS with its own CA — Cloudflare WARP, a corporate proxy — a
 # fresh store rightly refuses it. This mounts the host's bundle and points
@@ -130,6 +139,9 @@ wormhole ps --all         # every box this host keeps, running or idle
 wormhole usage            # the account's usage windows, with resets
 wormhole attach <id|name> # second terminal into a running box (its agent)
 wormhole attach <id> -- sh
+wormhole allow <id|name> <host>  # let it reach one more host, live
+wormhole deny <id|name> <host>   # take one back; no restart either way
+wormhole secret list      # values `ask = true` keeps, shared by every box
 wormhole stop <id|name>   # end a running box from anywhere
 wormhole rename <id|name> <new>  # call it something else
 wormhole reset <id|name>  # keep the box, empty its home
