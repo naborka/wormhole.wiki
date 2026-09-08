@@ -9,7 +9,7 @@
 - [The manifest](guide-manifest)
 - [Boxes](guide-boxes)
 - [Roles](guide-roles)
-- [The broker](guide-broker)
+- [Credentials](guide-credentials)
 - [What the box can reach](guide-access)
 - [What every box tells its agent](agent)
 - [What changed](changelog)
