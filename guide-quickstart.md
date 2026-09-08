@@ -57,7 +57,7 @@ host_ca = true
 
 # A variable reaches the box only when declared here or by --env.
 # `default`: host's value wins when it has one. `fixed`: never overridden.
-# `ask = true`: asked once, kept. `required`, `secret`: refuse, mask.
+# `ask = true`: asked once, kept for every box, and masked.
 [env.SHELL]
 fixed = "/bin/bash"
 ```
@@ -107,6 +107,7 @@ wormhole box --new --as <name>  # another box, under a name you pick
 wormhole box --id <id|name>     # that exact box, whenever
 wormhole ps               # running boxes
 wormhole ps --all         # every box this host keeps, running or idle
+wormhole ps <id|name>     # one box, and the environment it runs under
 wormhole attach <id|name> # second terminal into a running box (its agent)
 wormhole attach <id> -- sh
 wormhole box --credentials copy  # this start: your login, copied in once
