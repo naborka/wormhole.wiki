@@ -27,7 +27,13 @@ package_sources = [
   "http://dl-cdn.alpinelinux.org/alpine/v3.22/main",
   "http://dl-cdn.alpinelinux.org/alpine/v3.22/community",
 ]
-packages = ["bash", "nodejs", "npm", "git", "ca-certificates"]
+# The GNU ones replace BusyBox's: agents write GNU flags, BusyBox refuses them.
+packages = [
+  "bash", "nodejs", "npm", "git", "ca-certificates",
+  "grep", "findutils", "sed", "coreutils", "diffutils", "gawk", "tree", "tar",
+  # Zoneinfo: without it TZ names fall back to UTC.
+  "tzdata",
+]
 # Shell lines, run as root while the image is built.
 build = ["npm install -g @anthropic-ai/claude-code"]
 
@@ -109,8 +115,8 @@ wormhole box --id <id|name>     # that exact box, whenever
 wormhole ps               # running boxes
 wormhole ps --all         # every box this host keeps, running or idle
 wormhole ps <id|name>     # one box, and the environment it runs under
-wormhole attach <id|name> # second terminal into a running box (its agent)
-wormhole attach <id> -- sh
+wormhole attach <id|name> # a shell in a running box
+wormhole attach <id> -- <cmd>
 wormhole box --credentials copy  # this start: your login, copied in once
 wormhole secret list      # values `ask = true` keeps, shared by every box
 wormhole stop <id|name>   # end a running box from anywhere

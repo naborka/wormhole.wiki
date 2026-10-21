@@ -11,6 +11,7 @@
 - [Roles](guide-roles)
 - [Credentials](guide-credentials)
 - [What the box can reach](guide-access)
+- [From your phone](guide-remote)
 - [What every box tells its agent](agent)
 - [What changed](changelog)
 
