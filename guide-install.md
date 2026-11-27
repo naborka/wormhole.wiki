@@ -1,27 +1,24 @@
 # Install
 
-Wormhole is one binary. Install it straight from the repository, no clone:
+wormhole is one binary. Install it from the repository:
 
 ```sh
 cargo install --git https://github.com/naborka/wormhole --locked wormhole
 ```
 
-That puts `wormhole` into `~/.cargo/bin`, which rustup already has on your
-`PATH`. Run the same command again to update. `--locked` builds against the
-dependency versions the repository was tested with.
+It lands in `~/.cargo/bin`. Run the same command to update. `--locked`
+uses the dependency versions the repository was tested with.
 
-Then check the host before anything else:
+Then check your machine:
 
 ```sh
 wormhole doctor
 ```
 
-It runs eight probes — user namespaces, mount propagation, the pieces a box
-needs — and says plainly what works, what does not, and what that rules
-out. Exit code 0 means boxes will run.
+It runs seven checks and says what works and what does not. Exit code 0
+means boxes will run.
 
-Then read the tool itself. One page, under 140 lines: every command, a
-commented manifest, how to make a role, and how to move the agent's version.
+Then read the tool itself. It is one page:
 
 ```sh
 wormhole help
@@ -29,12 +26,17 @@ wormhole help
 
 ## Requirements
 
-- Rust 1.97 or newer, to build it
-- Linux with unprivileged user namespaces enabled (most desktop distros)
-- `curl`, `tar`, `cp` with reflink support on the filesystem for cheap
-  image copies (Btrfs, XFS; works without, just slower)
+- Rust 1.97 or newer, to build it.
+- Linux 5.12 or newer with unprivileged user namespaces. Most desktop
+  distros have them on.
+- `curl`, GNU `tar` and `zstd`: Arch's bootstrap is a `.tar.zst`.
+  Btrfs or XFS make image copies free; other filesystems work, only
+  slower.
+- pasta (package `passt`), for a box's own network. Without it only
+  `network = "host"` boxes start.
+- A systemd user session, only if a manifest uses `[limits]`.
 
-## If you work on wormhole itself
+## Working on wormhole itself
 
 ```sh
 git clone https://github.com/naborka/wormhole
@@ -42,8 +44,8 @@ cd wormhole
 cargo install --path crates/wormhole
 ```
 
-A symlink to the release build saves the reinstall after every change —
-pick one of the two, not both:
+Or link the release build, so a rebuild is enough after each change.
+Pick one way, not both:
 
 ```sh
 cargo build --release
