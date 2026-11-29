@@ -79,6 +79,11 @@ Newest first, in plain words. Details are in the git history.
 
 ### Fixes
 
+- **A key pressed at a secret's question is not kept.** The answer is
+  typed unseen, so Esc pressed there became the value, reached every
+  box, and broke Gemini's settings file. Now such an answer is asked
+  again, and `secret set` refuses one piped in. One kept before reaches
+  no box: the next start says so and asks again.
 - **`build` and `init` from the panel's command list ask where you can
   see.** They ran with their output caught, so a recipe's approval
   question was drawn where nobody saw it, and the next key answered it.
@@ -118,10 +123,12 @@ Newest first, in plain words. Details are in the git history.
 - **Network and login.** The box has its own network. `credentials =
   "none"`, `"copy"` or `"share"` picks its login; `--credentials` picks
   for one start. `dns` sets the resolver.
-- **Four agents:** `claude`, `codex`, `grok`, `kilo`. A role can offer
-  several, and each is its own box. Every box answers its agent's
-  permission prompts up front, and Claude and Codex ring the bell when
-  they need you.
+- **Five agents:** `claude`, `codex`, `grok`, `kilo`, `gemini`. A role
+  can offer several, and each is its own box. Every box answers its
+  agent's permission prompts up front, and Claude, Codex and Gemini ring
+  the bell when they need you. Gemini takes "ask nothing" only from the
+  command line, so a `gemini` you type in `attach` asks unless you add
+  `--yolo`.
 - **`[agent] rules`:** files the agent reads only when their subject
   comes up.
 - **One box for every project:** `resume = "anywhere"`, or `box --id`
@@ -135,8 +142,14 @@ Newest first, in plain words. Details are in the git history.
   rename.
 - **From a phone:** a box in a tmux window works with tmux and Moshi as
   they come.
-- **The `alphaca` role** serves all four agents, keeps them current, and
-  carries the tools a day's work needs, GNU ones included.
+- **The `alphaca` role** serves all five agents, keeps them current, and
+  carries the tools a day's work needs, GNU ones included. The MCP
+  servers it adds reach every project, not only the first one it ran in.
+- **Alphaca hands easy work to cheaper models.** In Claude, Haiku
+  searches and reads code and makes easy, well-specified changes, Sonnet
+  takes the middle, and Opus or Fable keeps design and the hard calls.
+  Claude's own search agent ran on the main model before; now it runs
+  on Haiku. Opus checks each handed-off change by running its tests.
 
 ### Removed
 
